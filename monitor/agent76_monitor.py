@@ -1,0 +1,207 @@
+#!/usr/bin/env python3
+"""Agent 76 read-only launch monitor (skeleton).
+
+Read-only by design: no keys, no signing, no trading, no posting.
+Fetches public DexScreener pair data and a RugCheck report for a Solana mint,
+scores holder concentration and authority flags defensively from whatever the
+APIs actually return, and prints a plain report.
+
+Stdlib only. Configure MINT / WALLETS below (or pass a mint as argv[1])
+once Agent 76 has a real contract and published wallets. Until then the
+placeholders make main() print setup guidance instead of guessing.
+"""
+
+import json
+import sys
+import urllib.error
+import urllib.request
+
+# --- Config placeholders: fill in only with published, verified values. ---
+MINT = ""  # Official Agent 76 contract address. Empty until launch.
+WALLETS = {
+    "creator": "GQ43FNMZkGmYSW9HmEu2aMHa9VRyMRPJuw3nWHfcUV7T",  # Creator wallet, public only.
+    "treasury": "",    # Published treasury wallet.
+    "burn_vault": "",  # Published burn-vault lock address.
+}
+
+DEXSCREENER_URL = "https://api.dexscreener.com/latest/dex/tokens/{mint}"
+RUGCHECK_URL = "https://api.rugcheck.xyz/v1/tokens/{mint}/report"
+TIMEOUT_SECONDS = 10
+USER_AGENT = "agent76-monitor/0.1 (read-only)"
+
+
+def fetch_json(url, timeout=TIMEOUT_SECONDS):
+    """GET a URL and return parsed JSON, or None on any failure."""
+    request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            return json.loads(response.read().decode("utf-8"))
+    except (urllib.error.URLError, TimeoutError, ValueError, OSError):
+        return None
+
+
+def fetch_dexscreener_pairs(mint):
+    """Return the list of DexScreener pairs for a mint ([] if unavailable)."""
+    data = fetch_json(DEXSCREENER_URL.format(mint=mint))
+    if not isinstance(data, dict):
+        return []
+    pairs = data.get("pairs")
+    return pairs if isinstance(pairs, list) else []
+
+
+def fetch_rugcheck_report(mint):
+    """Return the RugCheck report dict for a mint ({} if unavailable)."""
+    data = fetch_json(RUGCHECK_URL.format(mint=mint))
+    return data if isinstance(data, dict) else {}
+
+
+def best_pair(pairs):
+    """Pick the pair with the highest USD liquidity, defensively."""
+    def liquidity(pair):
+        if not isinstance(pair, dict):
+            return 0.0
+        liq = pair.get("liquidity")
+        if isinstance(liq, dict):
+            try:
+                return float(liq.get("usd") or 0)
+            except (TypeError, ValueError):
+                return 0.0
+        return 0.0
+
+    valid = [p for p in pairs if isinstance(p, dict)]
+    return max(valid, key=liquidity) if valid else None
+
+
+def holder_concentration(report):
+    """Return (creator_pct, top10_pct) from a RugCheck report.
+
+    Either value is None when the report doesn't carry usable data —
+    unknown is reported as unknown, never as a pass.
+    """
+    holders = report.get("topHolders") if isinstance(report, dict) else None
+    if not isinstance(holders, list) or not holders:
+        return None, None
+
+    pcts = []
+    creator_pct = None
+    for holder in holders:
+        if not isinstance(holder, dict):
+            continue
+        try:
+            pct = float(holder.get("pct"))
+        except (TypeError, ValueError):
+            continue
+        pcts.append(pct)
+        creator = report.get("creator")
+        if holder.get("insider") or (creator and holder.get("owner") == creator):
+            creator_pct = pct if creator_pct is None else max(creator_pct, pct)
+
+    if not pcts:
+        return None, None
+    pcts.sort(reverse=True)
+    return creator_pct, round(sum(pcts[:10]), 2)
+
+
+def authority_flags(report):
+    """Return dict of authority/risk flags from a RugCheck report.
+
+    Values are True/False when known, None when the field is absent.
+    """
+    if not isinstance(report, dict) or not report:
+        return {"mint_authority_live": None, "freeze_authority_live": None,
+                "rugged": None, "risks": []}
+
+    def live(key):
+        # Key absent = unknown. Key present but null/empty = revoked/none
+        # (RugCheck reports a revoked authority as null). Truthy = live.
+        if key not in report:
+            return None
+        return bool(report.get(key))
+
+    risks = report.get("risks")
+    risk_names = []
+    if isinstance(risks, list):
+        for risk in risks:
+            if isinstance(risk, dict) and risk.get("name"):
+                risk_names.append(str(risk["name"]))
+
+    return {
+        "mint_authority_live": live("mintAuthority"),
+        "freeze_authority_live": live("freezeAuthority"),
+        "rugged": live("rugged"),
+        "risks": risk_names,
+    }
+
+
+def verdict(creator_pct, top10_pct, flags):
+    """VERIFIED / REJECTED / UNKNOWN from measured values only."""
+    if flags.get("rugged"):
+        return "REJECTED"
+    if flags.get("mint_authority_live") or flags.get("freeze_authority_live"):
+        return "REJECTED"
+    if creator_pct is not None and creator_pct > 5:
+        return "REJECTED"
+    if top10_pct is not None and top10_pct > 45:
+        return "REJECTED"
+    if creator_pct is None or top10_pct is None:
+        return "UNKNOWN"
+    if flags.get("mint_authority_live") is None:
+        return "UNKNOWN"
+    return "VERIFIED"
+
+
+def build_report(mint, pairs=None, report=None):
+    """Build the report text. Fetches live data unless data is injected."""
+    if pairs is None:
+        pairs = fetch_dexscreener_pairs(mint)
+    if report is None:
+        report = fetch_rugcheck_report(mint)
+
+    pair = best_pair(pairs)
+    creator_pct, top10_pct = holder_concentration(report)
+    flags = authority_flags(report)
+    result = verdict(creator_pct, top10_pct, flags)
+
+    def fmt_pct(value):
+        return "unknown" if value is None else f"{value:.2f}%"
+
+    def fmt_flag(value):
+        return "unknown" if value is None else ("LIVE" if value else "revoked/none")
+
+    lines = [
+        f"AGENT 76 CHECK — {mint}",
+        f"Verdict: {result} (measured data only; not financial advice)",
+    ]
+    if pair:
+        liq = (pair.get("liquidity") or {}).get("usd")
+        lines.append(
+            f"Pair: {pair.get('dexId', '?')} liquidity=${liq} "
+            f"price=${pair.get('priceUsd', '?')} "
+            f"mcap=${pair.get('marketCap', pair.get('fdv', '?'))}"
+        )
+    else:
+        lines.append("Pair: no DexScreener pair data returned")
+    lines.append(f"Creator/insider holding: {fmt_pct(creator_pct)}")
+    lines.append(f"Top-10 concentration: {fmt_pct(top10_pct)}")
+    lines.append(f"Mint authority: {fmt_flag(flags['mint_authority_live'])}")
+    lines.append(f"Freeze authority: {fmt_flag(flags['freeze_authority_live'])}")
+    if flags["risks"]:
+        lines.append("RugCheck risks: " + "; ".join(flags["risks"]))
+    lines.append("Agent 76. No hype. Just checks.")
+    return "\n".join(lines)
+
+
+def main(argv=None):
+    argv = sys.argv[1:] if argv is None else argv
+    mint = argv[0] if argv else MINT
+    if not mint:
+        print("No mint configured yet. Agent 76 is pre-launch: set MINT in "
+              "agent76_monitor.py after launch, or pass a mint to check:")
+        print("  python3 agent76_monitor.py <MINT_ADDRESS>")
+        return 0
+    print(build_report(mint))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
