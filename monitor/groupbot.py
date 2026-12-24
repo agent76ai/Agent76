@@ -385,7 +385,7 @@ def handle(update):
             import evm
             chain, pair = evm.detect_chain(arg)
             if not chain:
-                send(chat_id, "No ETH/Base/BSC pair found for that exact contract.")
+                send(chat_id, "No Ethereum pair found for that exact contract.")
             else:
                 grp.setdefault("evm_tokens", [])
                 if not any(w["contract"].lower() == arg.lower() for w in grp["evm_tokens"]):
@@ -414,13 +414,13 @@ def handle(update):
         else:
             import payments
             ch = arg.lower()
-            if ch in ("eth", "ethereum", "base", "bsc", "bnb"):
-                import evm; chain = {"eth": "ethereum", "bnb": "bsc"}.get(ch, ch)
+            if ch in ("eth", "ethereum"):
+                import evm; chain = "ethereum"
                 inv = evm.make_invoice(state, chat_id, "premium", chain)
                 send(chat_id, "Premium = no ads, higher limits, scheduled broadcasts.\n" + evm.invoice_text(inv))
             else:
                 inv = payments.make_invoice(state, chat_id, "premium")
-                send(chat_id, "Premium = no ads, higher limits, scheduled broadcasts. Pay SOL below, or /premium eth|base|bsc.\n" + payments.invoice_text(inv))
+                send(chat_id, "Premium = no ads, higher limits, scheduled broadcasts. Pay SOL below, or /premium eth.\n" + payments.invoice_text(inv))
     elif cmd in ("/warn", "/mute", "/unmute", "/kick", "/ban", "/unban") and target:
         if cmd == "/warn":
             grp["warns"][target] += 1
@@ -533,18 +533,18 @@ def handle(update):
         except ValueError: send(chat_id, "Use /schedule <minutes> <text>")
     elif cmd == "/trend":
         import payments; ch = arg.lower()
-        if ch in ("eth", "ethereum", "base", "bsc", "bnb"):
-            import evm; chain = {"eth": "ethereum", "bnb": "bsc"}.get(ch, ch)
+        if ch in ("eth", "ethereum"):
+            import evm; chain = "ethereum"
             send(chat_id, evm.invoice_text(evm.make_invoice(state, chat_id, "trending", chain)) + "\nNo fake volume, ever.")
         else:
             inv = payments.make_invoice(state, chat_id, "trending")
-            send(chat_id, payments.invoice_text(inv) + "\nOr /trend eth|base|bsc. No fake volume, ever.")
+            send(chat_id, payments.invoice_text(inv) + "\nOr /trend eth. No fake volume, ever.")
     elif cmd == "/advertise":
         import payments
         words = (arg + " " + rest).strip().split()
         ch = words[0].lower() if words else ""
-        if ch in ("eth", "ethereum", "base", "bsc", "bnb"):
-            import evm; chain = {"eth": "ethereum", "bnb": "bsc"}.get(ch, ch)
+        if ch in ("eth", "ethereum"):
+            import evm; chain = "ethereum"
             send(chat_id, evm.invoice_text(evm.make_invoice(state, chat_id, "ad", chain, " ".join(words[1:]))))
         else:
             inv = payments.make_invoice(state, chat_id, "ad", (arg + " " + rest).strip())
