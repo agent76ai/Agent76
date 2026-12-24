@@ -72,7 +72,7 @@ def market(mint):
     _cache[mint] = (now, (pair, pools))
     return pair, pools
 
-def alert_text(mint, sig, buy, pair):
+def alert_text(mint, sig, buy, pair, socials=None):
     bt = (pair or {}).get("baseToken") or {}
     symbol = bt.get("symbol") or "TOKEN"
     price = float((pair or {}).get("priceUsd") or 0)
@@ -97,7 +97,10 @@ def alert_text(mint, sig, buy, pair):
             f"(<a href=\"https://solscan.io/account/{buy['buyer']}\">Wallet</a>)\n")
     if mcap: text += f"📈 MCap: ${mcap:,.0f}\n"
     if liq: text += f"💧 Liquidity (top pair): ${liq:,.0f}\n"
-    text += f"🔎 Contract: <code>{mint}</code>"
+    if socials:
+        links = " | ".join(f'<a href="{v}">{k}</a>' for k, v in socials.items() if v)
+        if links: text += f"\n📣 Socials: {links}"
+    text += f"\n🔎 Contract: <code>{mint}</code>"
     buttons = {"inline_keyboard": [[
         {"text": "📊 Chart", "url": f"https://dexscreener.com/solana/{mint}"},
         {"text": "💵 Buy", "url": f"https://jup.ag/swap/SOL-{mint}"},
@@ -109,9 +112,7 @@ def poll_once(state, api):
     """One poll pass over groups with a watched token. Returns alerts sent."""
     sent = 0
     for chat_id, grp in list(state["groups"].items()):
-        mint = grp.get("token")
-        if not mint:
-            continue
+      for mint in (grp.get("tokens") or ([grp["token"]] if grp.get("token") else [])):
         try:
             sigs = wallet.rpc("getSignaturesForAddress", [mint, {"limit": 20}]) or []
         except Exception:
@@ -119,16 +120,17 @@ def poll_once(state, api):
         if not sigs:
             continue
         newest = sigs[0].get("signature")
-        if not grp.get("last_sig"):
-            grp["last_sig"] = newest
+        grp.setdefault("last_sigs", {})
+        if not grp["last_sigs"].get(mint):
+            grp["last_sigs"][mint] = newest
             continue
         fresh = []
         for s in sigs:
-            if s.get("signature") == grp["last_sig"]:
+            if s.get("signature") == grp["last_sigs"][mint]:
                 break
             if not s.get("err"):
                 fresh.append(s.get("signature"))
-        grp["last_sig"] = newest
+        grp["last_sigs"][mint] = newest
         for sig in reversed(fresh[:10]):
             try:
                 tx = wallet.rpc("getTransaction", [sig, {
@@ -139,7 +141,7 @@ def poll_once(state, api):
             buy = parse_buy(tx, mint, exclude_owners=pools)
             if not buy:
                 continue
-            text, buttons, usd = alert_text(mint, sig, buy, pair)
+            text, buttons, usd = alert_text(mint, sig, buy, pair, grp.get('socials'))
             if usd < float(grp.get("buy_min_usd") or 10):
                 continue
             media, mtype = grp.get("buy_media"), grp.get("buy_media_type")
