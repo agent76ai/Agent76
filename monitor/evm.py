@@ -238,7 +238,10 @@ def check(contract):
     liq = ((pair.get("liquidity") or {}).get("usd"))
     price = pair.get("priceUsd")
     holders = gp.get("holders") or []
-    wallets = [h for h in holders if not h.get("is_contract")]
+    burn = {"0x000000000000000000000000000000000000dead",
+            "0x0000000000000000000000000000000000000000"}
+    wallets = [h for h in holders if not h.get("is_contract")
+               and (h.get("address") or "").lower() not in burn]
     top10 = round(sum(float(h.get("percent") or 0) for h in wallets[:10]) * 100, 2) if wallets else None
     creator_pct = round(float(gp["creator_percent"]) * 100, 2) if gp.get("creator_percent") not in (None, "") else None
     def flag(k): return str(gp.get(k)) == "1"
@@ -289,6 +292,6 @@ def check(contract):
             f"Market cap: {money(mcap)}\nLiquidity ({pair.get(chr(95)+"liq_label", "top pair, DexScreener")}): {money(liq)}\n"
             f"Price: {price_line}\n"
             f"Creator: {str(creator_pct) + '%' if creator_pct is not None else 'unknown'}\n"
-            f"Top-10 wallets (excl. contracts): {str(top10) + '%' if top10 is not None else 'unknown'}\n"
+            f"Top-10 wallets (excl. contracts/burn): {str(top10) + '%' if top10 is not None else 'unknown'}\n"
             f"Holders: {gp.get('holder_count') or 'unknown'}{tax}\n"
             f"Why: {why}\nNot a guarantee. Not financial advice. DYOR.")
