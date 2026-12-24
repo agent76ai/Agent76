@@ -58,23 +58,28 @@ def poll(state, g, send, save):
         idx = keys.index(VAULT)
         delta = tx["meta"]["postBalances"][idx] - tx["meta"]["preBalances"][idx]
         for inv in list(open_invs):
-            if delta == inv["lamports"]:
-                inv["status"] = "paid"; inv["tx"] = s["signature"]; inv["paid_at"] = now
-                grp = g(inv["chat_id"])
-                until = now + inv["duration"]
-                if inv["product"] == "premium":
-                    grp["premium"] = True; grp["premium_until"] = max(grp.get("premium_until", 0), now) + inv["duration"] if grp.get("premium_until", 0) > now else until
-                elif inv["product"] == "trending":
-                    grp["trending"] = True; grp["trending_until"] = until
-                elif inv["product"] == "ad":
-                    grp["ads"].append({"text": inv.get("detail", ""), "until": until})
-                send(inv["chat_id"],
-                     f"✅ Payment verified on-chain. {PRICES[inv['product']][2]} active.\n"
-                     f"Tx: https://solscan.io/tx/{s['signature']}\nAgent 76. No hype. Just checks.")
+            if delta == inv["lamports"] and not inv.get("chain"):
+                activate(state, g, send, inv, s["signature"],
+                         f"https://solscan.io/tx/{s['signature']}")
                 activated.append(inv); open_invs.remove(inv)
                 break
     if activated: save(force=True)
     return activated
+def activate(state, g, send, inv, tx, tx_url):
+    now = time.time()
+    inv["status"] = "paid"; inv["tx"] = tx; inv["paid_at"] = now
+    grp = g(inv["chat_id"]); until = now + inv["duration"]
+    if inv["product"] == "premium":
+        grp["premium"] = True
+        grp["premium_until"] = (grp["premium_until"] + inv["duration"]
+            if grp.get("premium_until", 0) > now else until)
+    elif inv["product"] == "trending":
+        grp["trending"] = True; grp["trending_until"] = until
+    elif inv["product"] == "ad":
+        grp["ads"].append({"text": inv.get("detail", ""), "until": until})
+    send(inv["chat_id"],
+         f"✅ Payment verified on-chain. {PRICES[inv['product']][2]} active.\n"
+         f"Tx: {tx_url}\nAgent 76. No hype. Just checks.")
 def expire(state, send):
     now = time.time()
     for chat_id, grp in list(state["groups"].items()):
