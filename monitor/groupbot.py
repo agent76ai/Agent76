@@ -243,7 +243,12 @@ def handle(update):
     elif cmd == "/check" and not arg:
         state["pending"][(chat_id, uid)] = "/check"; send(chat_id, "Input contract address:")
     elif cmd == "/check" and arg and arg.startswith("0x") and len(arg) == 42:
-        import evm; send(chat_id, evm.check(arg), parse_mode="HTML", link_preview_options={"is_disabled": True})
+        import evm
+        send(chat_id, "🛰️ Checking exact contract…")
+        try:
+            send(chat_id, evm.check(arg), parse_mode="HTML", link_preview_options={"is_disabled": True})
+        except Exception as e:
+            send(chat_id, f"⚠️ Check failed: {str(e)[:120]} — try again in a minute.")
     elif cmd == "/check" and arg:
         try:
             import checks, agent76_monitor as mon
