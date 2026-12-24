@@ -16,7 +16,8 @@ def g(chat_id):
         "welcome": None, "rules": DEFAULT_RULES, "notes": {}, "filters": {}, "blocklist": [],
         "locks": set(), "warns": defaultdict(int), "warn_limit": 3, "captcha": False,
         "antiflood": 0, "flood": defaultdict(deque), "raid": None, "raid_scores": defaultdict(int),
-        "invites": defaultdict(int), "token": None, "premium": False, "scheduled": [],
+        "invites": defaultdict(int), "token": None, "buy_min_usd": 10, "buy_media": None,
+        "buy_media_type": None, "last_sig": None, "premium": False, "scheduled": [],
         "federation_bans": set(), "approved": set(), "portal": False})
 def api(method, payload):
     if not TOKEN: return {"ok": False, "error": "TG_BOT_TOKEN not set"}
@@ -35,7 +36,7 @@ HELP = """🤖 Agent 76 group bot
 /filter <word> <reply> /block <word> /lock links|media|forwards /unlock <type>
 /warn /mute /unmute /kick /ban /unban (reply to user)
 /captcha on|off /setflood <n> /raid <x-link> /raidscore /invites
-/buybot <contract> /portal on|off /premium /help"""
+/buybot <contract|off> /buymin <usd> /buymedia /portal on|off /premium /help"""
 def handle(update):
     msg = update.get("message") or update.get("edited_message") or {}
     chat = msg.get("chat") or {}; chat_id = chat.get("id")
@@ -53,6 +54,15 @@ def handle(update):
             send(chat_id, f"Welcome {m.get('first_name','')}. Reply /verify to unlock chat.")
         elif grp["welcome"]:
             send(chat_id, grp["welcome"].replace("{name}", m.get("first_name", "")))
+    if state["pending"].get((chat_id, uid)) == "/buymedia":
+        media = None; mtype = None
+        if msg.get("photo"): media, mtype = msg["photo"][-1]["file_id"], "photo"
+        elif msg.get("video"): media, mtype = msg["video"]["file_id"], "video"
+        elif msg.get("animation"): media, mtype = msg["animation"]["file_id"], "animation"
+        if media:
+            state["pending"].pop((chat_id, uid), None)
+            grp["buy_media"], grp["buy_media_type"] = media, mtype
+            send(chat_id, "Buy alert media set. 🛰️"); return {"ok": True}
     pend = state["pending"].pop((chat_id, uid), None)
     if pend and text and not text.startswith("/"):
         return handle({"message": {**msg, "text": pend + " " + text.strip()}})
@@ -76,7 +86,7 @@ def handle(update):
         return {"ok": True}
     parts = text.split(maxsplit=2); cmd = parts[0].split("@")[0].lower()
     arg = parts[1] if len(parts) > 1 else ""; rest = parts[2] if len(parts) > 2 else ""
-    PROMPTS = {"/setrules":"Input rules text:","/welcome":"Input welcome text:","/note":"Input note name then text:","/filter":"Input word then reply:","/block":"Input word to block:","/lock":"Input type to lock (links/media/forwards):","/unlock":"Input type to unlock:","/captcha":"Input on or off:","/setflood":"Input max messages per 10 seconds:","/portal":"Input on or off:","/buybot":"Input contract address to watch:","/raid":"Input X post link:"}
+    PROMPTS = {"/setrules":"Input rules text:","/welcome":"Input welcome text:","/note":"Input note name then text:","/filter":"Input word then reply:","/block":"Input word to block:","/lock":"Input type to lock (links/media/forwards):","/unlock":"Input type to unlock:","/captcha":"Input on or off:","/setflood":"Input max messages per 10 seconds:","/portal":"Input on or off:","/buybot":"Input contract address to watch (or off):","/buymin":"Input minimum buy in USD:","/raid":"Input X post link:"}
     if cmd in PROMPTS and not arg:
         state["pending"][(chat_id, uid)] = cmd; send(chat_id, PROMPTS[cmd]); return {"ok": True}
     admin = is_admin(chat_id, uid) if chat.get("type") != "private" else True
@@ -191,7 +201,20 @@ def handle(update):
     elif cmd == "/captcha": grp["captcha"] = arg == "on"; send(chat_id, f"Captcha {'on' if grp['captcha'] else 'off'}.")
     elif cmd == "/setflood": grp["antiflood"] = int(arg or 0); send(chat_id, f"Antiflood: {grp['antiflood']} msgs/10s.")
     elif cmd == "/portal": grp["portal"] = arg == "on"; send(chat_id, f"Verification portal {'on' if grp['portal'] else 'off'}.")
-    elif cmd == "/buybot": grp["token"] = arg; send(chat_id, f"BuyBot watching {arg[:8]}… Buy alerts on.")
+    elif cmd == "/buybot":
+        if arg.lower() == "off":
+            grp["token"] = None; grp["last_sig"] = None; send(chat_id, "Buy alerts off.")
+        else:
+            grp["token"] = arg; grp["last_sig"] = None
+            send(chat_id, f"BuyBot watching exact contract {arg[:8]}…{arg[-4:]}. "
+                          f"Buy alerts on, minimum ${grp.get('buy_min_usd') or 10:g}. "
+                          f"Set minimum: /buymin — custom image/GIF: /buymedia")
+    elif cmd == "/buymin":
+        try: grp["buy_min_usd"] = float(arg); send(chat_id, f"Minimum buy alert: ${grp['buy_min_usd']:g}.")
+        except ValueError: send(chat_id, "Send a number, e.g. /buymin 25")
+    elif cmd == "/buymedia":
+        state["pending"][(chat_id, uid)] = "/buymedia"
+        send(chat_id, "Send the photo, video, or GIF for buy alerts:")
     elif cmd == "/raid": grp["raid"] = arg; send(chat_id, f"🏆 RAID STARTED: {arg}\nLike, repost, comment. Scores: /raidscore")
     elif cmd == "/premium": send(chat_id, "Premium: " + ("active ✅" if grp["premium"] else "not active. Premium = no ads, trending placement, custom button ads, scheduled broadcasts. Contact @Agent76AI."))
     elif cmd in ("/warn", "/mute", "/unmute", "/kick", "/ban", "/unban") and target:
