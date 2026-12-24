@@ -100,6 +100,10 @@ def handle(update):
         try:
             import checks, agent76_monitor as mon
             pairs = mon.fetch_dexscreener_pairs(arg); pair = mon.best_pair(pairs, arg)
+            pair_source = "top pair, DexScreener"
+            if not pair:
+                pair = mon.fetch_geckoterminal_pair(arg)
+                pair_source = "total reserve, GeckoTerminal"
             report = mon.fetch_rugcheck_report(arg)
             creator_pct, top10 = mon.holder_concentration(report)
             flags = mon.authority_flags(report)
@@ -118,7 +122,7 @@ def handle(update):
             if top10 is None: missing.append("top-10 concentration")
             if flags.get("mint_authority_live") is None: missing.append("mint authority")
             if not bs.get("measured"): missing.append("launch bundle/sniper window")
-            if not pair: missing.append("DexScreener pair for this mint")
+            if not pair and not (report or {}).get("price"): missing.append("market data for this mint")
             core_missing = [m for m in missing if m != "launch bundle/sniper window"]
             if reasons or verdict == "REJECTED": stamp = "⛔ FAILS CHECKS"
             elif not core_missing and top10 is not None and pair:
@@ -140,16 +144,18 @@ def handle(update):
                 if price and tok.get("supply"):
                     mcap = price * tok["supply"] / (10 ** (tok.get("decimals") or 0))
                 liq = (report or {}).get("totalMarketLiquidity")
+                pair_source = "all markets, RugCheck"
             def money(v): return f"${v:,.0f}" if isinstance(v,(int,float)) else "unknown"
             def pct(v): return f"{v}%" if v is not None else ("none flagged in top holders" if holders_known else "unknown")
-            price_line = f"${price}" if price else "unknown"
+            try: price_line = f"${float(price):.6g}" if price else "unknown"
+            except (TypeError, ValueError): price_line = f"${price}"
             bundle_line = (f"Bundle txs: {bs.get('bundle_tx_count')} | Sniper txs: {bs.get('sniper_tx_count')}"
                            if bs.get("measured") else "Bundle/sniper: not measured (established token)")
             why = "; ".join(reasons) if reasons else "no red flags found in measured data"
             if missing and not reasons: why += " | not measured: " + ", ".join(missing)
             risks = ch.get("risks") or []
             risk_line = ("\nRugCheck risks: " + "; ".join(risks)) if risks else ""
-            send(chat_id, f"🛰️ <a href=\"https://agent76.agent76ai.workers.dev\">Agent 76 check</a>\n{arg}\n{stamp}\n{name} (${symbol})\nMarket cap: {money(mcap)}\nLiquidity: {money(liq)}\nPrice: {price_line}\nCreator/insider: {pct(creator_pct)}\nTop-10: {pct(top10)}\n{bundle_line}\nWhy: {why}{risk_line}\nNot a guarantee. Not financial advice. DYOR.", parse_mode="HTML", link_preview_options={"is_disabled": True})
+            send(chat_id, f"🛰️ <a href=\"https://agent76.agent76ai.workers.dev\">Agent 76 check</a>\n{arg}\n{stamp}\n{name} (${symbol})\nMarket cap: {money(mcap)}\nLiquidity ({pair_source}): {money(liq)}\nPrice: {price_line}\nCreator/insider: {pct(creator_pct)}\nTop-10: {pct(top10)}\n{bundle_line}\nWhy: {why}{risk_line}\nNot a guarantee. Not financial advice. DYOR.", parse_mode="HTML", link_preview_options={"is_disabled": True})
         except Exception as e: send(chat_id, f"Check failed: {e}")
     elif not admin:
         send(chat_id, "Admins only.")
