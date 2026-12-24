@@ -8,7 +8,7 @@ VAULT = "0x98dCb7449441f2fd9Aae5a602187eC04F1C10e19"
 CHAINS = {
     "ethereum": {"rpc": "https://ethereum-rpc.publicnode.com", "sym": "ETH",
                  "scan": "https://etherscan.io", "cg": "ethereum", "dex": "ethereum"},
-    "base":     {"rpc": "https://mainnet.base.org", "sym": "ETH",
+    "base":     {"rpc": "https://base.gateway.tenderly.co", "sym": "ETH",
                  "scan": "https://basescan.org", "cg": "ethereum", "dex": "base"},
     "bsc":      {"rpc": "https://bsc-rpc.publicnode.com", "sym": "BNB",
                  "scan": "https://bscscan.com", "cg": "binancecoin", "dex": "bsc"},
@@ -18,7 +18,7 @@ USD_PRICES = {"premium": 10, "trending": 25, "ad": 5}
 _cache = {}
 
 FALLBACKS = {"ethereum": ["https://eth.llamarpc.com"],
-             "base": ["https://base-rpc.publicnode.com", "https://base.llamarpc.com"],
+             "base": ["https://base-mainnet.public.blastapi.io", "https://mainnet.base.org"],
              "bsc": ["https://bsc-dataseed.binance.org"]}
 def rpc(chain, method, params):
     last = None
