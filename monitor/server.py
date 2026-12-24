@@ -35,6 +35,11 @@ class H(BaseHTTPRequestHandler):
             body=json.dumps(xpost.configured()).encode()
             self.send_response(200); self.send_header("Content-Type","application/json")
             self.send_header("Content-Length",str(len(body))); self.end_headers(); self.wfile.write(body); return
+        if self.path.startswith("/state/status"):
+            import groupbot
+            body=json.dumps(groupbot.storage_status()).encode()
+            self.send_response(200); self.send_header("Content-Type","application/json")
+            self.send_header("Content-Length",str(len(body))); self.end_headers(); self.wfile.write(body); return
         if self.path.startswith("/wallet"):
             try:
                 import wallet
