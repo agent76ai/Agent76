@@ -1,4 +1,4 @@
-"""EVM chains (ETH/Base/BSC): buy alerts + native-coin payments to vault.
+"""Ethereum:  buy alerts + native-coin payments to vault.
 Read-only RPC, exact contract only. Buy = ERC20 Transfer from the top
 DexScreener pair to a buyer. Payment = exact wei amount to EVM vault."""
 import json, time, urllib.request
@@ -8,19 +8,13 @@ VAULT = "0x98dCb7449441f2fd9Aae5a602187eC04F1C10e19"
 CHAINS = {
     "ethereum": {"rpc": "https://ethereum-rpc.publicnode.com", "sym": "ETH",
                  "scan": "https://etherscan.io", "cg": "ethereum", "dex": "ethereum"},
-    "base":     {"rpc": "https://base.gateway.tenderly.co", "sym": "ETH",
-                 "scan": "https://basescan.org", "cg": "ethereum", "dex": "base"},
-    "bsc":      {"rpc": "https://bsc-rpc.publicnode.com", "sym": "BNB",
-                 "scan": "https://bscscan.com", "cg": "binancecoin", "dex": "bsc"},
 }
 TRANSFER = "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef"
 USD_PRICES = {"premium": 10, "trending": 25, "ad": 5}
 _cache = {}
 _pair_cache = {}
 
-FALLBACKS = {"ethereum": ["https://eth.llamarpc.com"],
-             "base": ["https://base-mainnet.public.blastapi.io", "https://mainnet.base.org"],
-             "bsc": ["https://bsc-dataseed.binance.org"]}
+FALLBACKS = {"ethereum": ["https://eth.llamarpc.com"]}
 def rpc(chain, method, params):
     last = None
     for url in [CHAINS[chain]["rpc"]] + FALLBACKS.get(chain, []):
@@ -217,7 +211,7 @@ def poll_payments(state, g, send, save):
     if activated: save(force=True)
     return activated
 
-CHAIN_IDS = {"ethereum": 1, "base": 8453, "bsc": 56}
+CHAIN_IDS = {"ethereum": 1}
 def check(contract):
     """Full EVM verdict for exact contract. Returns formatted text."""
     chain, pair = detect_chain(contract)
