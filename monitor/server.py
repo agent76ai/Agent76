@@ -40,7 +40,7 @@ class H(BaseHTTPRequestHandler):
             body=json.dumps(groupbot.storage_status()).encode()
             self.send_response(200); self.send_header("Content-Type","application/json")
             self.send_header("Content-Length",str(len(body))); self.end_headers(); self.wfile.write(body); return
-        if self.path.startswith("/check-evm"):
+        if self.path.startswith("/evmcheck"):
             import evm, time as _t, urllib.parse as _u
             ca = (_u.parse_qs(_u.urlparse(self.path).query).get("ca") or [""])[0]
             t0 = _t.time()
