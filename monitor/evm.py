@@ -17,13 +17,23 @@ TRANSFER = "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef"
 USD_PRICES = {"premium": 10, "trending": 25, "ad": 5}
 _cache = {}
 
+FALLBACKS = {"ethereum": ["https://eth.llamarpc.com"],
+             "base": ["https://base-rpc.publicnode.com", "https://base.llamarpc.com"],
+             "bsc": ["https://bsc-dataseed.binance.org"]}
 def rpc(chain, method, params):
-    req = urllib.request.Request(CHAINS[chain]["rpc"], data=json.dumps(
-        {"jsonrpc": "2.0", "id": 1, "method": method, "params": params}).encode(),
-        headers={"Content-Type": "application/json", "User-Agent": "Agent76/1.0"})
-    r = json.load(urllib.request.urlopen(req, timeout=20))
-    if r.get("error"): raise RuntimeError(str(r["error"])[:120])
-    return r["result"]
+    last = None
+    for url in [CHAINS[chain]["rpc"]] + FALLBACKS.get(chain, []):
+        for _ in range(2):
+            try:
+                req = urllib.request.Request(url, data=json.dumps(
+                    {"jsonrpc": "2.0", "id": 1, "method": method, "params": params}).encode(),
+                    headers={"Content-Type": "application/json", "User-Agent": "Agent76/1.0"})
+                r = json.load(urllib.request.urlopen(req, timeout=20))
+                if r.get("error"): raise RuntimeError(str(r["error"])[:120])
+                return r["result"]
+            except Exception as e:
+                last = e; time.sleep(1)
+    raise last
 
 def is_evm(addr):
     return isinstance(addr, str) and len(addr) == 42 and addr.startswith("0x")
