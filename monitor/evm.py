@@ -43,11 +43,10 @@ def detect_chain(contract):
     pairs = []
     for ch in ("bsc", "base", "ethereum"):
         d = mon.fetch_json(f"https://api.dexscreener.com/token-pairs/v1/{ch}/{contract}",
-                           timeout=8, retries=1)
+                           timeout=5, retries=1)
         if isinstance(d, list) and d:
             pairs = d; break
-    if not pairs:
-        pairs = mon.fetch_dexscreener_pairs(contract) or []
+    # no legacy endpoint: it retries 3x20s and hangs the webhook
     best = None
     for p in pairs:
         if ((p.get("baseToken") or {}).get("address") or "").lower() != contract.lower():
@@ -61,7 +60,7 @@ def detect_chain(contract):
     for chain, net in [("bsc", "bsc"), ("base", "base"), ("ethereum", "eth")]:
         try:
             d = mon.fetch_json(f"https://api.geckoterminal.com/api/v2/networks/{net}"
-                               f"/tokens/multi/{contract}", timeout=8, retries=1)
+                               f"/tokens/multi/{contract}", timeout=5, retries=1)
             for item in (d or {}).get("data") or []:
                 a = item.get("attributes") or {}
                 if (a.get("address") or "").lower() != contract.lower(): continue
@@ -220,7 +219,7 @@ def check(contract):
     try:
         d = mon.fetch_json(f"https://api.gopluslabs.io/api/v1/token_security/"
                            f"{CHAIN_IDS[chain]}?contract_addresses={contract.lower()}",
-                           timeout=8, retries=1)
+                           timeout=5, retries=1)
         gp = (d.get("result") or {}).get(contract.lower()) or {}
     except Exception:
         gp = {}
