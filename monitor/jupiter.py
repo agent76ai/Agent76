@@ -1,12 +1,17 @@
 """Jupiter swaps for hot wallet. Quote read-only; swap signs with HOT_WALLET_SECRET."""
-import base64, json, os, urllib.request, urllib.parse
+import base64, json, os, time, urllib.request, urllib.parse, urllib.error
 SOL = "So11111111111111111111111111111111111111112"
 API = os.environ.get("JUPITER_API", "https://lite-api.jup.ag/swap/v1")
 def _get(path, params):
     url = API + path + "?" + urllib.parse.urlencode(params)
     req = urllib.request.Request(url, headers={"Accept":"application/json"})
     if os.environ.get("JUPITER_API_KEY"): req.add_header("x-api-key", os.environ["JUPITER_API_KEY"])
-    with urllib.request.urlopen(req, timeout=30) as r: return json.load(r)
+    for attempt in range(4):
+        try:
+            with urllib.request.urlopen(req, timeout=30) as r: return json.load(r)
+        except urllib.error.HTTPError as e:
+            if e.code != 429 or attempt == 3: raise
+            time.sleep(2 ** attempt)
 def quote(input_mint, output_mint, amount_lamports, slippage_bps=100):
     if slippage_bps > 300: raise ValueError("slippage cap 3%")
     return _get("/quote", {"inputMint":input_mint,"outputMint":output_mint,
