@@ -129,6 +129,28 @@ def handle(update):
                 stamp = ("✅ PASSES CHECKS" if not missing else
                          "✅ PASSES CHECKS (established token — launch window not measured)")
             else: stamp = "⚠️ INCOMPLETE CHECK — no red flags in measured data"
+            # Token age from earliest exact-CA pair creation; RugCheck
+            # first-detected as fallback. Labeled, never guessed.
+            import datetime as _dt
+            created_ms = None; age_src = "first pair"
+            exact_pairs = [x for x in (pairs or []) if ((x.get("baseToken") or {}).get("address") == arg)]
+            times = [x.get("pairCreatedAt") for x in exact_pairs if x.get("pairCreatedAt")]
+            if times: created_ms = min(times)
+            elif (report or {}).get("detectedAt"):
+                try:
+                    created_ms = int(_dt.datetime.fromisoformat(
+                        str(report["detectedAt"]).replace("Z", "+00:00")).timestamp() * 1000)
+                    age_src = "first detected"
+                except Exception: created_ms = None
+            if created_ms:
+                secs = max(0, int(time.time() - created_ms / 1000))
+                if secs < 3600: age = f"{max(1, secs // 60)}m"
+                elif secs < 86400: age = f"{secs // 3600}h {(secs % 3600) // 60}m"
+                else: age = f"{secs // 86400}d {(secs % 86400) // 3600}h"
+                born = _dt.datetime.fromtimestamp(created_ms / 1000, _dt.timezone.utc).strftime("%b %-d, %Y")
+                age_line = f"Token age: {age} ({age_src} {born})"
+            else:
+                age_line = "Token age: unknown"
             bt = (pair or {}).get("baseToken") or {}
             meta = (report or {}).get("tokenMeta") or {}
             name = bt.get("name") or meta.get("name") or "unknown"
@@ -155,7 +177,7 @@ def handle(update):
             if missing and not reasons: why += " | not measured: " + ", ".join(missing)
             risks = ch.get("risks") or []
             risk_line = ("\nRugCheck risks: " + "; ".join(risks)) if risks else ""
-            send(chat_id, f"🛰️ <a href=\"https://agent76.agent76ai.workers.dev\">Agent 76 check</a>\n{arg}\n{stamp}\n{name} (${symbol})\nMarket cap: {money(mcap)}\nLiquidity ({pair_source}): {money(liq)}\nPrice: {price_line}\nCreator/insider: {pct(creator_pct)}\nTop-10: {pct(top10)}\n{bundle_line}\nWhy: {why}{risk_line}\nNot a guarantee. Not financial advice. DYOR.", parse_mode="HTML", link_preview_options={"is_disabled": True})
+            send(chat_id, f"🛰️ <a href=\"https://agent76.agent76ai.workers.dev\">Agent 76 check</a>\n{arg}\n{stamp}\n{name} (${symbol})\n{age_line}\nMarket cap: {money(mcap)}\nLiquidity ({pair_source}): {money(liq)}\nPrice: {price_line}\nCreator/insider: {pct(creator_pct)}\nTop-10: {pct(top10)}\n{bundle_line}\nWhy: {why}{risk_line}\nNot a guarantee. Not financial advice. DYOR.", parse_mode="HTML", link_preview_options={"is_disabled": True})
         except Exception as e: send(chat_id, f"Check failed: {e}")
     elif not admin:
         send(chat_id, "Admins only.")
