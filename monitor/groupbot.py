@@ -3,7 +3,7 @@ State persisted to Cloudflare D1 (agent76-state) when CF_D1_TOKEN set; state.jso
 import os, json, time, urllib.request
 from collections import defaultdict, deque
 TOKEN = os.environ.get("TG_BOT_TOKEN", "")
-state = {"groups": {}, "pending": {}, "feds": {}}
+state = {"groups": {}, "pending": {}, "feds": {}, "invoices": []}
 STATE_FILE = os.path.join(os.path.dirname(__file__), "state.json")
 CF_ACCOUNT = os.environ.get("CF_ACCOUNT_ID", "b0c19333f3c2760a63b441feb70952d0")
 CF_D1_DB = os.environ.get("CF_D1_DB_ID", "51b30fc7-e0f5-44f3-9ad7-c42587f2e6fc")
@@ -19,7 +19,7 @@ def _d1_query(sql, params=None):
     if not data.get("success"): raise RuntimeError(str(data.get("errors"))[:300])
     return data["result"][0]["results"]
 def _serialize():
-    out = {"groups": {}, "feds": state.get("feds", {})}
+    out = {"groups": {}, "feds": state.get("feds", {}), "invoices": state.get("invoices", [])[-200:]}
     for cid, grp in state["groups"].items():
         out["groups"][cid] = {k: (sorted(v) if isinstance(v, set) else
             dict(v) if isinstance(v, defaultdict) else v)
@@ -54,7 +54,7 @@ def _load():
             _d1.update(ok=False, error=str(e)[:200])
         if data is None:
             with open(STATE_FILE) as f: data = json.load(f)
-        state["feds"] = data.get("feds", {})
+        state["feds"] = data.get("feds", {}); state["invoices"] = data.get("invoices", [])
         for cid, saved in (data.get("groups") or {}).items():
             grp = g(int(cid)) if cid.lstrip("-").isdigit() else g(cid)
             for k, v in saved.items():
@@ -352,7 +352,11 @@ def handle(update):
         state["pending"][(chat_id, uid)] = "/buymedia"
         send(chat_id, "Send the photo, video, or GIF for buy alerts:")
     elif cmd == "/raid": grp["raid"] = arg; send(chat_id, f"🏆 RAID STARTED: {arg}\nLike, repost, comment. Scores: /raidscore")
-    elif cmd == "/premium": send(chat_id, "Premium: " + ("active ✅" if grp["premium"] else "not active. Premium = no ads, trending placement, custom button ads, scheduled broadcasts. Contact @Agent76AI."))
+    elif cmd == "/premium":
+        if grp["premium"]: send(chat_id, "Premium active ✅")
+        else:
+            import payments; inv = payments.make_invoice(state, chat_id, "premium")
+            send(chat_id, "Premium = no ads, higher limits, scheduled broadcasts.\n" + payments.invoice_text(inv))
     elif cmd in ("/warn", "/mute", "/unmute", "/kick", "/ban", "/unban") and target:
         if cmd == "/warn":
             grp["warns"][target] += 1
@@ -457,11 +461,11 @@ def handle(update):
             send(chat_id, f"Scheduled in {mins} min.")
         except ValueError: send(chat_id, "Use /schedule <minutes> <text>")
     elif cmd == "/trend":
-        grp["trending"] = True
-        send(chat_id, "Trending placement requested. Paid placement is arranged via @Agent76AI — no fake volume, ever.")
+        import payments; inv = payments.make_invoice(state, chat_id, "trending")
+        send(chat_id, payments.invoice_text(inv) + "\nNo fake volume, ever.")
     elif cmd == "/advertise":
-        grp["ads"].append((arg + " " + rest).strip())
-        send(chat_id, "Button ad queued for review via @Agent76AI.")
+        import payments; inv = payments.make_invoice(state, chat_id, "ad", (arg + " " + rest).strip())
+        send(chat_id, payments.invoice_text(inv))
     elif cmd == "/setpremium":
         grp["premium"] = arg == "on"; send(chat_id, f"Premium {'active ✅' if grp['premium'] else 'off'}.")
     else: send(chat_id, HELP)
@@ -483,4 +487,7 @@ def sweep():
                 api("banChatMember", {"chat_id": int(chat_id), "user_id": int(uid)})
                 api("unbanChatMember", {"chat_id": int(chat_id), "user_id": int(uid)})
                 grp["unverified"].pop(uid, None)
+    try:
+        import payments; payments.expire(state, send)
+    except Exception: pass
     _save()
