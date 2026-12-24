@@ -65,7 +65,12 @@ def fetch_dexscreener_pairs(mint):
 def fetch_rugcheck_report(mint):
     """Return the RugCheck report dict for a mint ({} if unavailable)."""
     data = fetch_json(RUGCHECK_URL.format(mint=mint))
-    return data if isinstance(data, dict) else {}
+    if not isinstance(data, dict):
+        return {}
+    # Exact-contract guard: never use another mint's report.
+    if data.get("mint") and data["mint"] != mint:
+        return {}
+    return data
 
 
 def best_pair(pairs, mint=None):
