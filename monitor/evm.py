@@ -85,7 +85,7 @@ def _poll_watch(chat_id, grp, watch, api):
     dec = watch.get("decimals") or decimals(chain, contract)
     watch["decimals"] = dec
     logs = rpc(chain, "eth_getLogs", [{
-        "fromBlock": hex(watch["last_block"] + 1), "toBlock": hex(latest),
+        "fromBlock": hex(max(watch["last_block"] + 1, latest - 49)), "toBlock": hex(latest),
         "address": contract, "topics": [TRANSFER]}]) or []
     watch["last_block"] = latest
     bt = pair.get("baseToken") or {}; symbol = bt.get("symbol") or "TOKEN"
