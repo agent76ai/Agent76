@@ -57,6 +57,16 @@ class H(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
+    def do_POST(self):
+        if self.path.startswith("/tg/webhook"):
+            import groupbot
+            n=int(self.headers.get("Content-Length",0)); raw=self.rfile.read(n)
+            try: out=groupbot.handle(json.loads(raw or b"{}"))
+            except Exception as e: out={"ok":False,"error":str(e)}
+            body=json.dumps(out).encode()
+            self.send_response(200); self.send_header("Content-Type","application/json")
+            self.send_header("Content-Length",str(len(body))); self.end_headers(); self.wfile.write(body); return
+        self.send_response(404); self.end_headers()
     def log_message(self, *args):
         pass
 def _sweep_loop():
