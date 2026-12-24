@@ -86,7 +86,7 @@ def _poll_watch(chat_id, grp, watch, api):
     watch["decimals"] = dec
     logs = rpc(chain, "eth_getLogs", [{
         "fromBlock": hex(max(watch["last_block"] + 1, latest - 49)), "toBlock": hex(latest),
-        "address": contract, "topics": [TRANSFER]}]) or []
+        "address": contract, "topics": [TRANSFER, "0x" + pair_addr[2:].rjust(64, "0")]}]) or []
     watch["last_block"] = latest
     bt = pair.get("baseToken") or {}; symbol = bt.get("symbol") or "TOKEN"
     price = float(pair.get("priceUsd") or 0)
@@ -179,3 +179,72 @@ def poll_payments(state, g, send, save):
                         activated.append(inv); open_invs.remove(inv); seen.add(tx["hash"])
     if activated: save(force=True)
     return activated
+
+CHAIN_IDS = {"ethereum": 1, "base": 8453, "bsc": 56}
+def check(contract):
+    """Full EVM verdict for exact contract. Returns formatted text."""
+    chain, pair = detect_chain(contract)
+    if not chain:
+        return ("⚠️ INCOMPLETE CHECK\nNo ETH/Base/BSC pair found for that exact contract.\n"
+                "Not a guarantee. Not financial advice. DYOR.")
+    gp = {}
+    try:
+        d = mon.fetch_json(f"https://api.gopluslabs.io/api/v1/token_security/"
+                           f"{CHAIN_IDS[chain]}?contract_addresses={contract.lower()}")
+        gp = (d.get("result") or {}).get(contract.lower()) or {}
+    except Exception:
+        gp = {}
+    bt = pair.get("baseToken") or {}
+    name, symbol = bt.get("name") or "unknown", bt.get("symbol") or "?"
+    mcap = pair.get("marketCap") or pair.get("fdv")
+    liq = ((pair.get("liquidity") or {}).get("usd"))
+    price = pair.get("priceUsd")
+    holders = gp.get("holders") or []
+    top10 = round(sum(float(h.get("percent") or 0) for h in holders[:10]) * 100, 2) if holders else None
+    creator_pct = round(float(gp["creator_percent"]) * 100, 2) if gp.get("creator_percent") not in (None, "") else None
+    def flag(k): return str(gp.get(k)) == "1"
+    reasons, missing = [], []
+    if flag("is_honeypot"): reasons.append("HONEYPOT")
+    for k, label in [("buy_tax", "buy tax"), ("sell_tax", "sell tax")]:
+        try:
+            t = float(gp.get(k) or 0) * 100
+            if t > 10: reasons.append(f"{label} {t:.1f}%")
+        except (TypeError, ValueError): pass
+    if flag("is_mintable") and str(gp.get("owner_address") or "").strip("0x0"):
+        reasons.append("mintable, owner not renounced")
+    if flag("can_take_back_ownership"): reasons.append("ownership can be taken back")
+    if flag("hidden_owner"): reasons.append("hidden owner")
+    if flag("selfdestruct"): reasons.append("self-destruct in contract")
+    if flag("transfer_pausable"): reasons.append("transfers can be paused")
+    if top10 is not None and top10 > 40: reasons.append(f"top-10 concentration {top10}%")
+    if creator_pct is not None and creator_pct > 5: reasons.append(f"creator holds {creator_pct}%")
+    if not gp: missing.append("GoPlus security data")
+    if top10 is None: missing.append("holder concentration")
+    if reasons: stamp = "⛔ FAILS CHECKS"
+    elif not missing: stamp = "✅ PASSES CHECKS (EVM — bundle/sniper window not measured)"
+    else: stamp = "⚠️ INCOMPLETE CHECK — no red flags in measured data"
+    import datetime as _dt
+    age_line = "Token age: unknown"
+    if pair.get("pairCreatedAt"):
+        secs = max(0, int(time.time() - pair["pairCreatedAt"] / 1000))
+        age = (f"{max(1, secs // 60)}m" if secs < 3600 else
+               f"{secs // 3600}h {(secs % 3600) // 60}m" if secs < 86400 else
+               f"{secs // 86400}d {(secs % 86400) // 3600}h")
+        born = _dt.datetime.fromtimestamp(pair["pairCreatedAt"] / 1000, _dt.timezone.utc).strftime("%b %-d, %Y")
+        age_line = f"Token age: {age} (first pair {born})"
+    def money(v): return f"${v:,.0f}" if isinstance(v, (int, float)) else "unknown"
+    try: price_line = f"${float(price):.6g}" if price else "unknown"
+    except (TypeError, ValueError): price_line = "unknown"
+    tax = ""
+    if gp.get("buy_tax") not in (None, ""):
+        tax = f"\nBuy/sell tax: {float(gp.get('buy_tax') or 0)*100:.1f}% / {float(gp.get('sell_tax') or 0)*100:.1f}%"
+    why = "; ".join(reasons) if reasons else "no red flags found in measured data"
+    if missing: why += " | not measured: " + ", ".join(missing)
+    return (f"🛰️ <a href=\"https://agent76.agent76ai.workers.dev\">Agent 76 check</a> ({chain.upper()})\n"
+            f"<code>{contract}</code>\n{stamp}\n{name} (${symbol})\n{age_line}\n"
+            f"Market cap: {money(mcap)}\nLiquidity (top pair, DexScreener): {money(liq)}\n"
+            f"Price: {price_line}\n"
+            f"Creator: {str(creator_pct) + '%' if creator_pct is not None else 'unknown'}\n"
+            f"Top-10: {str(top10) + '%' if top10 is not None else 'unknown'}\n"
+            f"Holders: {gp.get('holder_count') or 'unknown'}{tax}\n"
+            f"Why: {why}\nNot a guarantee. Not financial advice. DYOR.")
