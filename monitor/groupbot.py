@@ -247,8 +247,14 @@ def handle(update):
         send(chat_id, "🛰️ Checking exact contract…")
         def _run(cid=chat_id, a=arg):
             try:
-                send(cid, evm.check(a), parse_mode="HTML", link_preview_options={"is_disabled": True})
+                txt = evm.check(a)
+                r = send(cid, txt, parse_mode="HTML", link_preview_options={"is_disabled": True})
+                state["last_check"] = {"ca": a, "send_ok": bool(r.get("ok")), "error": r.get("error")}
+                if not r.get("ok"):
+                    import re as _re
+                    send(cid, _re.sub(r"<[^>]+>", "", txt))
             except Exception as e:
+                state["last_check"] = {"ca": a, "send_ok": False, "error": str(e)}
                 send(cid, f"⚠️ Check failed: {str(e)[:120]} — try again in a minute.")
         threading.Thread(target=_run, daemon=True).start()
     elif cmd == "/check" and arg:
