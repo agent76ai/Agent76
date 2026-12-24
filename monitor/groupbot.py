@@ -273,7 +273,7 @@ def handle(update):
             if not pair and not (report or {}).get("price"): missing.append("market data for this mint")
             core_missing = [m for m in missing if m != "launch bundle/sniper window"]
             if reasons or verdict == "REJECTED": stamp = "⛔ FAILS CHECKS"
-            elif not core_missing and top10 is not None and pair:
+            elif not core_missing and top10 is not None:
                 stamp = ("✅ PASSES CHECKS" if not missing else
                          "✅ PASSES CHECKS (established token — launch window not measured)")
             else: stamp = "⚠️ INCOMPLETE CHECK — no red flags in measured data"
