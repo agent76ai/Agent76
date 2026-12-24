@@ -113,7 +113,8 @@ def handle(update):
             if bs.get("measured") and (bs.get("bundle_tx_count") or 0) >= 10: reasons.append(f"launch bundle txs {bs['bundle_tx_count']}")
             if fv.get("wash_flags"): reasons.append("wash flags: " + ", ".join(fv["wash_flags"]))
             if ch.get("rugged"): reasons.append("flagged rugged")
-            if creator_pct is None: missing.append("creator/insider %")
+            holders_known = bool((report or {}).get("topHolders"))
+            if creator_pct is None and not holders_known: missing.append("creator/insider %")
             if top10 is None: missing.append("top-10 concentration")
             if flags.get("mint_authority_live") is None: missing.append("mint authority")
             if not bs.get("measured"): missing.append("launch bundle/sniper window")
@@ -127,15 +128,25 @@ def handle(update):
             symbol = bt.get("symbol") or meta.get("symbol") or "?"
             mcap = (pair or {}).get("marketCap") or (pair or {}).get("fdv")
             liq = fv.get("liquidity_usd")
+            price = (pair or {}).get("priceUsd")
+            if not pair:
+                # RugCheck fallback so a DexScreener outage does not
+                # blank the whole market section.
+                price = (report or {}).get("price")
+                tok = (report or {}).get("token") or {}
+                if price and tok.get("supply"):
+                    mcap = price * tok["supply"] / (10 ** (tok.get("decimals") or 0))
+                liq = (report or {}).get("totalMarketLiquidity")
             def money(v): return f"${v:,.0f}" if isinstance(v,(int,float)) else "unknown"
-            def pct(v): return f"{v}%" if v is not None else "unknown"
+            def pct(v): return f"{v}%" if v is not None else ("none flagged in top holders" if holders_known else "unknown")
+            price_line = f"${price}" if price else "unknown"
             bundle_line = (f"Bundle txs: {bs.get('bundle_tx_count')} | Sniper txs: {bs.get('sniper_tx_count')}"
                            if bs.get("measured") else "Bundle/sniper: not measured (established token)")
             why = "; ".join(reasons) if reasons else "no red flags found in measured data"
             if missing and not reasons: why += " | not measured: " + ", ".join(missing)
             risks = ch.get("risks") or []
             risk_line = ("\nRugCheck risks: " + "; ".join(risks)) if risks else ""
-            send(chat_id, f"🛰️ <a href=\"https://agent76.agent76ai.workers.dev\">Agent 76 check</a>\n{arg}\n{stamp}\n{name} (${symbol})\nMarket cap: {money(mcap)}\nLiquidity: {money(liq)}\nPrice: ${(pair or {}).get('priceUsd') or 'unknown'}\nCreator/insider: {pct(creator_pct)}\nTop-10: {pct(top10)}\n{bundle_line}\nWhy: {why}{risk_line}\nNot a guarantee. Not financial advice. DYOR.", parse_mode="HTML")
+            send(chat_id, f"🛰️ <a href=\"https://agent76.agent76ai.workers.dev\">Agent 76 check</a>\n{arg}\n{stamp}\n{name} (${symbol})\nMarket cap: {money(mcap)}\nLiquidity: {money(liq)}\nPrice: {price_line}\nCreator/insider: {pct(creator_pct)}\nTop-10: {pct(top10)}\n{bundle_line}\nWhy: {why}{risk_line}\nNot a guarantee. Not financial advice. DYOR.", parse_mode="HTML", link_preview_options={"is_disabled": True})
         except Exception as e: send(chat_id, f"Check failed: {e}")
     elif not admin:
         send(chat_id, "Admins only.")
