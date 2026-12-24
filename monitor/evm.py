@@ -43,7 +43,7 @@ def detect_chain(contract):
     """DexScreener pairs for exact contract; return (chain, top pair)."""
     pairs = []
     for _round in range(3):
-        for ch in ("bsc", "base", "ethereum"):
+        for ch in ("ethereum",):
             d = mon.fetch_json(f"https://api.dexscreener.com/token-pairs/v1/{ch}/{contract}",
                                timeout=8, retries=1)
             if isinstance(d, list) and d:
@@ -62,7 +62,7 @@ def detect_chain(contract):
         return best[1], best[2]
     # DexScreener miss (intermittent from Render): GeckoTerminal fallback,
     # exact address match required, liquidity = total reserve (labeled).
-    for chain, net in [("bsc", "bsc"), ("base", "base"), ("ethereum", "eth")]:
+    for chain, net in [("ethereum", "eth")]:
         try:
             d = mon.fetch_json(f"https://api.geckoterminal.com/api/v2/networks/{net}"
                                f"/tokens/multi/{contract}", timeout=5, retries=1)
@@ -222,7 +222,7 @@ def check(contract):
     """Full EVM verdict for exact contract. Returns formatted text."""
     chain, pair = detect_chain(contract)
     if not chain:
-        return ("⚠️ INCOMPLETE CHECK\nNo ETH/Base/BSC pair found for that exact contract.\n"
+        return ("⚠️ INCOMPLETE CHECK\nChecker covers Solana + Ethereum only. No Ethereum pair found for that exact contract.\n"
                 "Not a guarantee. Not financial advice. DYOR.")
     gp = {}
     try:
