@@ -241,6 +241,11 @@ def check(contract):
     if top10 is not None and top10 > 40: reasons.append(f"top-10 concentration {top10}%")
     if creator_pct is not None and creator_pct > 5: reasons.append(f"creator holds {creator_pct}%")
     if not gp: missing.append("GoPlus security data")
+    try:
+        if gp and int(gp.get("holder_count") or 0) < 10:
+            missing.append("holder data (GoPlus reports <10 holders, likely incomplete)")
+            reasons = [r for r in reasons if not r.startswith("top-10")]
+    except (TypeError, ValueError): pass
     if top10 is None: missing.append("holder concentration")
     if reasons: stamp = "⛔ FAILS CHECKS"
     elif not missing: stamp = "✅ PASSES CHECKS (EVM — bundle/sniper window not measured)"
@@ -264,7 +269,7 @@ def check(contract):
     if missing: why += " | not measured: " + ", ".join(missing)
     return (f"🛰️ <a href=\"https://agent76.agent76ai.workers.dev\">Agent 76 check</a> ({chain.upper()})\n"
             f"<code>{contract}</code>\n{stamp}\n{name} (${symbol})\n{age_line}\n"
-            f"Market cap: {money(mcap)}\nLiquidity (top pair, DexScreener): {money(liq)}\n"
+            f"Market cap: {money(mcap)}\nLiquidity ({pair.get(chr(95)+"liq_label", "top pair, DexScreener")}): {money(liq)}\n"
             f"Price: {price_line}\n"
             f"Creator: {str(creator_pct) + '%' if creator_pct is not None else 'unknown'}\n"
             f"Top-10: {str(top10) + '%' if top10 is not None else 'unknown'}\n"
