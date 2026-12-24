@@ -41,11 +41,13 @@ def is_evm(addr):
 def detect_chain(contract):
     """DexScreener pairs for exact contract; return (chain, top pair)."""
     pairs = []
-    for ch in ("bsc", "base", "ethereum"):
-        d = mon.fetch_json(f"https://api.dexscreener.com/token-pairs/v1/{ch}/{contract}",
-                           timeout=5, retries=1)
-        if isinstance(d, list) and d:
-            pairs = d; break
+    for _round in range(3):
+        for ch in ("bsc", "base", "ethereum"):
+            d = mon.fetch_json(f"https://api.dexscreener.com/token-pairs/v1/{ch}/{contract}",
+                               timeout=8, retries=1)
+            if isinstance(d, list) and d:
+                pairs = d; break
+        if pairs: break
     # no legacy endpoint: it retries 3x20s and hangs the webhook
     best = None
     for p in pairs:
@@ -54,7 +56,9 @@ def detect_chain(contract):
         if p.get("chainId") not in CHAINS: continue
         liq = ((p.get("liquidity") or {}).get("usd")) or 0
         if best is None or liq > best[0]: best = (liq, p["chainId"], p)
-    if best: return best[1], best[2]
+    if best:
+        _pair_cache[contract.lower()] = (time.time(), best[1], best[2])
+        return best[1], best[2]
     # DexScreener miss (intermittent from Render): GeckoTerminal fallback,
     # exact address match required, liquidity = total reserve (labeled).
     for chain, net in [("bsc", "bsc"), ("base", "base"), ("ethereum", "eth")]:
@@ -73,9 +77,13 @@ def detect_chain(contract):
                         "marketCap": float(a["market_cap_usd"]) if a.get("market_cap_usd") else None,
                         "liquidity": {"usd": float(a["total_reserve_in_usd"]) if a.get("total_reserve_in_usd") else None},
                         "_liq_label": "total reserve, GeckoTerminal"}
+                _pair_cache[contract.lower()] = (time.time(), chain, pair)
                 return chain, pair
         except Exception:
             continue
+    hit = _pair_cache.get(contract.lower())
+    if hit and time.time() - hit[0] < 3600:
+        return hit[1], hit[2]
     return None, None
 
 def native_usd(chain):
