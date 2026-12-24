@@ -364,7 +364,19 @@ def handle(update):
     elif cmd == "/portal": grp["portal"] = arg == "on"; send(chat_id, f"Verification portal {'on' if grp['portal'] else 'off'}.")
     elif cmd == "/buybot":
         if arg.lower() == "off":
-            grp["token"] = None; grp["last_sig"] = None; send(chat_id, "Buy alerts off.")
+            grp["token"] = None; grp["last_sig"] = None; grp["evm_tokens"] = []
+            send(chat_id, "Buy alerts off.")
+        elif arg.startswith("0x") and len(arg) == 42:
+            import evm
+            chain, pair = evm.detect_chain(arg)
+            if not chain:
+                send(chat_id, "No ETH/Base/BSC pair found for that exact contract.")
+            else:
+                grp.setdefault("evm_tokens", [])
+                if not any(w["contract"].lower() == arg.lower() for w in grp["evm_tokens"]):
+                    grp["evm_tokens"].append({"contract": arg, "chain": chain, "last_block": None})
+                send(chat_id, f"BuyBot watching exact {chain.upper()} contract {arg[:8]}…{arg[-4:]}. "
+                              f"Buy alerts on, minimum ${grp.get('buy_min_usd') or 10:g}.")
         else:
             grp["token"] = arg; grp["last_sig"] = None
             send(chat_id, f"BuyBot watching exact contract {arg[:8]}…{arg[-4:]}. "
@@ -385,8 +397,15 @@ def handle(update):
     elif cmd == "/premium":
         if grp["premium"]: send(chat_id, "Premium active ✅")
         else:
-            import payments; inv = payments.make_invoice(state, chat_id, "premium")
-            send(chat_id, "Premium = no ads, higher limits, scheduled broadcasts.\n" + payments.invoice_text(inv))
+            import payments
+            ch = arg.lower()
+            if ch in ("eth", "ethereum", "base", "bsc", "bnb"):
+                import evm; chain = {"eth": "ethereum", "bnb": "bsc"}.get(ch, ch)
+                inv = evm.make_invoice(state, chat_id, "premium", chain)
+                send(chat_id, "Premium = no ads, higher limits, scheduled broadcasts.\n" + evm.invoice_text(inv))
+            else:
+                inv = payments.make_invoice(state, chat_id, "premium")
+                send(chat_id, "Premium = no ads, higher limits, scheduled broadcasts. Pay SOL below, or /premium eth|base|bsc.\n" + payments.invoice_text(inv))
     elif cmd in ("/warn", "/mute", "/unmute", "/kick", "/ban", "/unban") and target:
         if cmd == "/warn":
             grp["warns"][target] += 1
@@ -498,11 +517,23 @@ def handle(update):
             send(chat_id, f"Scheduled in {mins} min.")
         except ValueError: send(chat_id, "Use /schedule <minutes> <text>")
     elif cmd == "/trend":
-        import payments; inv = payments.make_invoice(state, chat_id, "trending")
-        send(chat_id, payments.invoice_text(inv) + "\nNo fake volume, ever.")
+        import payments; ch = arg.lower()
+        if ch in ("eth", "ethereum", "base", "bsc", "bnb"):
+            import evm; chain = {"eth": "ethereum", "bnb": "bsc"}.get(ch, ch)
+            send(chat_id, evm.invoice_text(evm.make_invoice(state, chat_id, "trending", chain)) + "\nNo fake volume, ever.")
+        else:
+            inv = payments.make_invoice(state, chat_id, "trending")
+            send(chat_id, payments.invoice_text(inv) + "\nOr /trend eth|base|bsc. No fake volume, ever.")
     elif cmd == "/advertise":
-        import payments; inv = payments.make_invoice(state, chat_id, "ad", (arg + " " + rest).strip())
-        send(chat_id, payments.invoice_text(inv))
+        import payments
+        words = (arg + " " + rest).strip().split()
+        ch = words[0].lower() if words else ""
+        if ch in ("eth", "ethereum", "base", "bsc", "bnb"):
+            import evm; chain = {"eth": "ethereum", "bnb": "bsc"}.get(ch, ch)
+            send(chat_id, evm.invoice_text(evm.make_invoice(state, chat_id, "ad", chain, " ".join(words[1:]))))
+        else:
+            inv = payments.make_invoice(state, chat_id, "ad", (arg + " " + rest).strip())
+            send(chat_id, payments.invoice_text(inv))
     elif cmd == "/setpremium":
         grp["premium"] = arg == "on"; send(chat_id, f"Premium {'active ✅' if grp['premium'] else 'off'}.")
     else: send(chat_id, HELP)
