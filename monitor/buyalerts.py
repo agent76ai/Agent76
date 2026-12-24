@@ -1,0 +1,167 @@
+"""Real-time buy alerts for exact contract watched per group.
+Polls signatures for the mint, parses token-balance deltas: a buy is a
+wallet whose balance of the exact mint increased. Never guesses: if a
+transaction cannot be parsed as a buy, no alert is posted."""
+import time
+import wallet, agent76_monitor as mon
+
+_cache = {}
+
+def parse_buy(tx, mint, exclude_owners=()):
+    if not tx or (tx.get("meta") or {}).get("err"):
+        return None
+    meta = tx["meta"]
+    def balances(key):
+        out = {}
+        for b in meta.get(key) or []:
+            if b.get("mint") != mint:
+                continue
+            amt = ((b.get("uiTokenAmount") or {}).get("uiAmount")) or 0
+            out[b.get("owner")] = out.get(b.get("owner"), 0) + amt
+        return out
+    pre, post = balances("preTokenBalances"), balances("postTokenBalances")
+    signers = {k.get("pubkey") for k in
+               ((tx.get("transaction") or {}).get("message") or {}).get("accountKeys") or []
+               if isinstance(k, dict) and k.get("signer")}
+    best = None
+    for owner, after in post.items():
+        if owner in exclude_owners or (signers and owner not in signers):
+            continue
+        delta = after - pre.get(owner, 0)
+        if delta > 0 and (best is None or delta > best["amount"]):
+            best = {"buyer": owner, "amount": delta, "holding_after": after}
+    if not best:
+        return None
+    # Spent: other-token decrease by same owner, else SOL decrease of signer
+    def other(key):
+        out = {}
+        for b in meta.get(key) or []:
+            if b.get("mint") == mint or b.get("owner") != best["buyer"]:
+                continue
+            amt = ((b.get("uiTokenAmount") or {}).get("uiAmount")) or 0
+            out[b["mint"]] = out.get(b["mint"], 0) + amt
+        return out
+    opre, opost = other("preTokenBalances"), other("postTokenBalances")
+    spent = None
+    for m, before in opre.items():
+        d = before - opost.get(m, 0)
+        if d > 0 and (spent is None or d > spent[1]):
+            spent = (m, d)
+    best["spent_mint"] = spent[0] if spent else None
+    best["spent_amount"] = spent[1] if spent else None
+    keys = [k.get("pubkey") if isinstance(k, dict) else k
+            for k in ((tx.get("transaction") or {}).get("message") or {}).get("accountKeys") or []]
+    if best["buyer"] in keys:
+        i = keys.index(best["buyer"])
+        pre_bal = (meta.get("preBalances") or [0] * (i + 1))[i]
+        post_bal = (meta.get("postBalances") or [0] * (i + 1))[i]
+        sol = (pre_bal - post_bal) / 1e9
+        if sol > 0.001:
+            best["spent_sol"] = sol
+    return best
+
+def market(mint):
+    now = time.time()
+    hit = _cache.get(mint)
+    if hit and now - hit[0] < 60:
+        return hit[1]
+    pairs = mon.fetch_dexscreener_pairs(mint)
+    pair = mon.best_pair(pairs, mint) or mon.fetch_geckoterminal_pair(mint)
+    pools = {x.get("pairAddress") for x in (pairs or [])
+             if ((x.get("baseToken") or {}).get("address") == mint)}
+    _cache[mint] = (now, (pair, pools))
+    return pair, pools
+
+def alert_text(mint, sig, buy, pair):
+    bt = (pair or {}).get("baseToken") or {}
+    symbol = bt.get("symbol") or "TOKEN"
+    price = float((pair or {}).get("priceUsd") or 0)
+    usd = buy["amount"] * price
+    heads = "🕵️" * max(1, min(10, int(usd // 50) + 1))
+    spent = ""
+    if buy.get("spent_sol"):
+        spent = f"💰 {buy['spent_sol']:.4f} SOL (${usd:,.2f})\n"
+    elif buy.get("spent_amount"):
+        sym = {"EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v": "USDC",
+               "So11111111111111111111111111111111111111112": "SOL"}.get(
+                   buy.get("spent_mint"), "tokens")
+        spent = f"💰 {buy['spent_amount']:,.4f} {sym} (${usd:,.2f})\n"
+    else:
+        spent = f"💰 ${usd:,.2f}\n"
+    mcap = (pair or {}).get("marketCap") or (pair or {}).get("fdv")
+    liq = ((pair or {}).get("liquidity") or {}).get("usd")
+    text = (f"🛰️ NEW | {symbol} BUY!\nby @Agent76AIBot\n\n{heads}\n{spent}"
+            f"🪙 {symbol} {buy['amount']:,.2f} "
+            f"(<a href=\"https://solscan.io/tx/{sig}\">Tx</a>)\n"
+            f"👛 Buyer holds {buy['holding_after']:,.2f} "
+            f"(<a href=\"https://solscan.io/account/{buy['buyer']}\">Wallet</a>)\n")
+    if mcap: text += f"📈 MCap: ${mcap:,.0f}\n"
+    if liq: text += f"💧 Liquidity (top pair): ${liq:,.0f}\n"
+    text += f"🔎 Contract: <code>{mint}</code>"
+    buttons = {"inline_keyboard": [[
+        {"text": "📊 Chart", "url": f"https://dexscreener.com/solana/{mint}"},
+        {"text": "💵 Buy", "url": f"https://jup.ag/swap/SOL-{mint}"},
+        {"text": "🛰️ Check", "url": "https://t.me/Agent76AIBot"},
+    ]]}
+    return text, buttons, usd
+
+def poll_once(state, api):
+    """One poll pass over groups with a watched token. Returns alerts sent."""
+    sent = 0
+    for chat_id, grp in list(state["groups"].items()):
+        mint = grp.get("token")
+        if not mint:
+            continue
+        try:
+            sigs = wallet.rpc("getSignaturesForAddress", [mint, {"limit": 20}]) or []
+        except Exception:
+            continue
+        if not sigs:
+            continue
+        newest = sigs[0].get("signature")
+        if not grp.get("last_sig"):
+            grp["last_sig"] = newest
+            continue
+        fresh = []
+        for s in sigs:
+            if s.get("signature") == grp["last_sig"]:
+                break
+            if not s.get("err"):
+                fresh.append(s.get("signature"))
+        grp["last_sig"] = newest
+        for sig in reversed(fresh[:10]):
+            try:
+                tx = wallet.rpc("getTransaction", [sig, {
+                    "encoding": "jsonParsed", "maxSupportedTransactionVersion": 1}])
+            except Exception:
+                continue
+            pair, pools = market(mint)
+            buy = parse_buy(tx, mint, exclude_owners=pools)
+            if not buy:
+                continue
+            text, buttons, usd = alert_text(mint, sig, buy, pair)
+            if usd < float(grp.get("buy_min_usd") or 10):
+                continue
+            media, mtype = grp.get("buy_media"), grp.get("buy_media_type")
+            if media and mtype in ("photo", "video", "animation"):
+                method = {"photo": "sendPhoto", "video": "sendVideo",
+                          "animation": "sendAnimation"}[mtype]
+                r = api(method, {"chat_id": int(chat_id), mtype: media,
+                                 "caption": text, "parse_mode": "HTML",
+                                 "reply_markup": buttons})
+            else:
+                r = api("sendMessage", {"chat_id": int(chat_id), "text": text,
+                                        "parse_mode": "HTML",
+                                        "link_preview_options": {"is_disabled": True},
+                                        "reply_markup": buttons})
+            if r.get("ok"):
+                sent += 1
+    return sent
+
+def loop(state, api, interval=15):
+    while True:
+        try:
+            poll_once(state, api)
+        except Exception as e:
+            print("buybot poll error", e, flush=True)
+        time.sleep(interval)
