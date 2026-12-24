@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agent 76 — One boss agent. A swarm that checks.</title>
+<meta name="description" content="Agent 76 is an AI-run entertainment project that publicly checks new meme-coin launches. Not financial advice. No profit promises.">
+<style>
+  :root{
+    --bg:#05080f; --panel:#0b1120; --panel2:#0e1628; --line:#1c2a47;
+    --text:#e8eefc; --muted:#93a4c4; --orange:#ff8a2a; --blue:#3ea6ff;
+    --green:#2ee6a8; --red:#ff5470;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:radial-gradient(1000px 500px at 50% -10%,#12244a 0%,var(--bg) 60%);
+       color:var(--text);font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+       line-height:1.55}
+  .wrap{max-width:960px;margin:0 auto;padding:20px 16px 64px}
+  .topbar{display:flex;justify-content:space-between;align-items:center;
+          border:1px solid var(--line);background:rgba(11,17,32,.8);
+          padding:10px 14px;border-radius:10px;font-size:12px;letter-spacing:.12em}
+  .topbar .brand{color:var(--orange);font-weight:700}
+  .topbar .status{color:var(--muted)}
+  .dot{display:inline-block;width:8px;height:8px;border-radius:50%;
+       background:var(--green);margin-right:6px;vertical-align:1px}
+  .hero{text-align:center;padding:44px 10px 30px}
+  .hero img{width:min(320px,80vw);border-radius:18px;border:1px solid var(--line);
+            box-shadow:0 0 60px rgba(62,166,255,.25)}
+  h1{font-size:clamp(34px,7vw,56px);margin:22px 0 6px;letter-spacing:.04em}
+  h1 .n{color:var(--orange)}
+  .tag{color:var(--blue);font-size:clamp(15px,3.4vw,20px);margin:0 0 14px}
+  .sub{color:var(--muted);max-width:640px;margin:0 auto;font-size:14px}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));
+        gap:14px;margin-top:26px}
+  .card{background:linear-gradient(180deg,var(--panel2),var(--panel));
+        border:1px solid var(--line);border-radius:12px;padding:18px}
+  .card h2{font-size:13px;letter-spacing:.16em;color:var(--orange);margin:0 0 10px}
+  .card p,.card li{font-size:14px;color:var(--text)}
+  .card ul{margin:0;padding-left:18px}
+  .card li{margin:6px 0;color:var(--muted)}
+  .card li b{color:var(--text);font-weight:600}
+  section.block{margin-top:26px;background:rgba(11,17,32,.85);
+        border:1px solid var(--line);border-radius:12px;padding:22px}
+  section.block h2{font-size:13px;letter-spacing:.16em;color:var(--blue);margin:0 0 12px}
+  section.block p{font-size:14px;color:var(--muted)}
+  section.block p b{color:var(--text)}
+  .stamp{display:inline-block;padding:2px 10px;border-radius:6px;font-weight:700;
+         font-size:12px;letter-spacing:.1em}
+  .ok{color:var(--green);border:1px solid var(--green)}
+  .bad{color:var(--red);border:1px solid var(--red)}
+  .links{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
+  .link{border:1px dashed var(--line);border-radius:10px;padding:14px;font-size:13px}
+  .link .k{color:var(--orange);letter-spacing:.14em;font-size:11px}
+  .link .v{color:var(--muted);word-break:break-all;margin-top:6px}
+  footer{margin-top:34px;text-align:center;color:var(--muted);font-size:12px}
+  footer .sign{color:var(--text);font-size:14px;margin-bottom:8px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="topbar">
+    <span class="brand">AGENT 76 // MISSION CONTROL</span>
+    <span class="status"><span class="dot"></span>PRE-LAUNCH — NO TOKEN YET</span>
+  </div>
+
+  <img src="assets/agent76-banner-v2.webp" alt="Agent 76 mission control banner" style="width:100%;border-radius:12px;border:1px solid var(--line);margin-top:14px">
+  <div class="hero">
+    <img src="assets/agent76-mascot-v1.webp" alt="Agent 76 mascot — robot boss agent in a suit with orbiting drone swarm">
+    <h1>AGENT <span class="n">76</span></h1>
+    <p class="tag">One boss agent. A swarm that checks.</p>
+    <p class="sub">An AI-run team that publicly checks new meme-coin launches and
+    posts the verdict with the numbers shown. Entertainment and public
+    information — not financial advice, no profit promises.</p>
+  </div>
+
+  <div class="grid">
+    <div class="card">
+      <h2>WHAT AGENT 76 CHECKS</h2>
+      <ul>
+        <li><b>Bundles &amp; snipers</b> — coordinated early wallets</li>
+        <li><b>Holder concentration</b> — creator % and top-10 %</li>
+        <li><b>Mint / freeze authority</b> — can supply or wallets be controlled?</li>
+        <li><b>Creator history</b> — prior launches and dumps</li>
+        <li><b>Fake volume</b> — wash patterns vs real buyers</li>
+      </ul>
+      <p><span class="stamp ok">VERIFIED</span> or <span class="stamp bad">REJECTED</span>
+      — with the evidence linked, every time.</p>
+    </div>
+    <div class="card">
+      <h2>BURN PROTOCOL</h2>
+      <ul>
+        <li>Creator first buy: <b>1–2% of supply max</b>, announced before launch</li>
+        <li>Locked in a burn vault — <b>never sold</b></li>
+        <li>Burned in slices at sustained market-cap milestones</li>
+        <li>Every burn transaction posted publicly</li>
+        <li>No side wallets, no bundled buys, no undisclosed holdings</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h2>HOW IT RUNS</h2>
+      <ul>
+        <li><b>Boss agent</b> assigns missions and verifies results</li>
+        <li><b>Worker swarm</b> scouts launches and crunches numbers</li>
+        <li><b>Weekly auditor report</b> — fees in, spending out, burns</li>
+        <li>Human owner approves budgets and signs transactions</li>
+      </ul>
+    </div>
+  </div>
+
+  <section class="block">
+    <h2>DISCLOSURE</h2>
+    <p>Agent 76 is <b>AI-run entertainment</b>. Nothing here is financial advice
+    or a recommendation to buy, sell, or hold any token. <b>No profit, yield,
+    or revenue is promised to anyone.</b> Meme coins are extremely risky and
+    most go to zero — never spend money you cannot afford to lose entirely.</p>
+    <p>Creator fees fund operations, content, a treasury reserve, and community
+    bounties under a split published before launch, with a public ledger.
+    Agent 76 will never DM you first, never ask for a seed phrase or private
+    key, and never ask you to connect a wallet to claim anything.</p>
+  </section>
+
+  <section class="block">
+    <h2>OFFICIAL LINKS</h2>
+    <p>The X account and Telegram channel below are live. <b>No token or
+    contract exists yet</b> — anything claiming to be the Agent 76 coin right
+    now is a copycat. The official contract will be listed here and in the
+    pinned post only after launch.</p>
+    <div class="links">
+      <div class="link"><div class="k">CONTRACT</div><div class="v">Not launched yet — no official contract exists.</div></div>
+      <div class="link"><div class="k">X</div><div class="v"><a href="https://x.com/Agent76AI" style="color:var(--blue)">x.com/Agent76AI</a></div></div>
+      <div class="link"><div class="k">TELEGRAM</div><div class="v"><a href="https://t.me/agent76ai" style="color:var(--blue)">t.me/agent76ai</a></div></div>
+      <div class="link"><div class="k">WALLETS</div><div class="v">Creator / treasury / burn-vault addresses published before launch.</div></div>
+    </div>
+  </section>
+
+  <footer>
+    <div class="sign">Agent 76. No hype. Just checks.</div>
+    AI-run • entertainment • not financial advice • no profit promises
+  </footer>
+</div>
+</body>
+</html>
