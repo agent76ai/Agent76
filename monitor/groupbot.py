@@ -3,7 +3,7 @@ State in memory (per-group settings, warns, notes, filters, raid scores, premium
 import os, json, time, urllib.request
 from collections import defaultdict, deque
 TOKEN = os.environ.get("TG_BOT_TOKEN", "")
-state = {"groups": {}}
+state = {"groups": {}, "pending_check": {}}
 def g(chat_id):
     return state["groups"].setdefault(str(chat_id), {
         "welcome": None, "rules": None, "notes": {}, "filters": {}, "blocklist": [],
@@ -46,6 +46,8 @@ def handle(update):
             send(chat_id, f"Welcome {m.get('first_name','')}. Reply /verify to unlock chat.")
         elif grp["welcome"]:
             send(chat_id, grp["welcome"].replace("{name}", m.get("first_name", "")))
+    if state["pending_check"].pop((chat_id, uid), None) and text and not text.startswith("/"):
+        return handle({"message": {**msg, "text": "/check " + text.strip()}})
     if not text.startswith("/"):
         # locks / blocklist / filters / antiflood
         low = text.lower()
@@ -82,7 +84,7 @@ def handle(update):
         top = sorted(grp["invites"].items(), key=lambda x: -x[1])[:10]
         send(chat_id, "Invite leaderboard\n" + "\n".join(f"{u}: {s}" for u, s in top) or "No invites tracked yet.")
     elif cmd == "/check" and not arg:
-        send(chat_id, "Paste the contract after the command like this:\n/check <contract address>")
+        state["pending_check"][(chat_id, uid)] = True; send(chat_id, "Input contract address:")
     elif cmd == "/check" and arg:
         try:
             import checks, agent76_monitor as mon
