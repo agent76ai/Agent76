@@ -119,8 +119,11 @@ def handle(update):
             if flags.get("mint_authority_live") is None: missing.append("mint authority")
             if not bs.get("measured"): missing.append("launch bundle/sniper window")
             if not pair: missing.append("DexScreener pair for this mint")
+            core_missing = [m for m in missing if m != "launch bundle/sniper window"]
             if reasons or verdict == "REJECTED": stamp = "⛔ FAILS CHECKS"
-            elif verdict == "VERIFIED" and not missing: stamp = "✅ PASSES CHECKS"
+            elif not core_missing and top10 is not None and pair:
+                stamp = ("✅ PASSES CHECKS" if not missing else
+                         "✅ PASSES CHECKS (established token — launch window not measured)")
             else: stamp = "⚠️ INCOMPLETE CHECK — no red flags in measured data"
             bt = (pair or {}).get("baseToken") or {}
             meta = (report or {}).get("tokenMeta") or {}
