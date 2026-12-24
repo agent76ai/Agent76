@@ -2,25 +2,50 @@
 Defensive: missing data returns None fields, never invented numbers."""
 import wallet
 
-def early_buyers(mint, limit=50):
+def early_buyers(mint, limit=50, max_pages=3, page_size=1000):
+    """Earliest signatures for a mint, paging backwards from newest.
+
+    Returns (sigs, slots, reached_launch). reached_launch is False when
+    the token has more history than max_pages*page_size signatures, in
+    which case launch-window bundle/sniper data was NOT measured and
+    must not be guessed from recent transactions.
+    """
+    sigs = []
+    before = None
     try:
-        sigs = wallet.rpc("getSignaturesForAddress", [mint, {"limit": limit}]) or []
+        for _ in range(max_pages):
+            opts = {"limit": page_size}
+            if before:
+                opts["before"] = before
+            page = wallet.rpc("getSignaturesForAddress", [mint, opts]) or []
+            if not page:
+                break
+            sigs.extend(page)
+            if len(page) < page_size:
+                earliest = list(reversed(sigs))[:limit]
+                return earliest, [x.get("slot") for x in earliest if x.get("slot")], True
+            before = page[-1].get("signature")
+            if not before:
+                break
     except Exception:
-        sigs = []
-    slots = [s.get("slot") for s in sigs if s.get("slot")]
-    return sigs, slots
+        return [], [], False
+    return [], [], False
 
 def bundle_sniper(mint):
-    sigs, slots = early_buyers(mint)
-    if not slots:
-        return {"bundle_wallets": None, "sniper_wallets": None, "checked_txs": 0}
+    sigs, slots, reached = early_buyers(mint)
+    if not reached or not slots:
+        return {"bundle_wallets": None, "sniper_wallets": None,
+                "bundle_tx_count": None, "sniper_tx_count": None,
+                "checked_txs": 0, "measured": False,
+                "note": "launch window not measured (established token / too much history)"}
     first = min(slots)
     from collections import Counter
     counts = Counter(slots)
     bundle_slots = {s: c for s, c in counts.items() if c >= 3}
     snipers = sum(1 for s in slots if s - first <= 2)
     return {"bundle_slots": bundle_slots, "bundle_tx_count": sum(bundle_slots.values()),
-            "sniper_tx_count": snipers, "checked_txs": len(slots), "first_slot": first}
+            "sniper_tx_count": snipers, "checked_txs": len(slots),
+            "first_slot": first, "measured": True}
 
 def fake_volume(pair):
     if not pair: return {"wash_score": None}
