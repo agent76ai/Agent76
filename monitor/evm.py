@@ -48,7 +48,29 @@ def detect_chain(contract):
         if p.get("chainId") not in CHAINS: continue
         liq = ((p.get("liquidity") or {}).get("usd")) or 0
         if best is None or liq > best[0]: best = (liq, p["chainId"], p)
-    return (best[1], best[2]) if best else (None, None)
+    if best: return best[1], best[2]
+    # DexScreener miss (intermittent from Render): GeckoTerminal fallback,
+    # exact address match required, liquidity = total reserve (labeled).
+    for chain, net in [("bsc", "bsc"), ("base", "base"), ("ethereum", "eth")]:
+        try:
+            d = mon.fetch_json(f"https://api.geckoterminal.com/api/v2/networks/{net}"
+                               f"/tokens/multi/{contract}")
+            for item in (d or {}).get("data") or []:
+                a = item.get("attributes") or {}
+                if (a.get("address") or "").lower() != contract.lower(): continue
+                pools = ((item.get("relationships") or {}).get("top_pools") or {}).get("data") or []
+                pair_addr = pools[0]["id"].split("_", 1)[-1] if pools else None
+                pair = {"chainId": chain, "pairAddress": pair_addr,
+                        "baseToken": {"address": contract, "name": a.get("name"),
+                                      "symbol": a.get("symbol")},
+                        "priceUsd": a.get("price_usd"), "fdv": float(a["fdv_usd"]) if a.get("fdv_usd") else None,
+                        "marketCap": float(a["market_cap_usd"]) if a.get("market_cap_usd") else None,
+                        "liquidity": {"usd": float(a["total_reserve_in_usd"]) if a.get("total_reserve_in_usd") else None},
+                        "_liq_label": "total reserve, GeckoTerminal"}
+                return chain, pair
+        except Exception:
+            continue
+    return None, None
 
 def native_usd(chain):
     cg = CHAINS[chain]["cg"]; now = time.time()
