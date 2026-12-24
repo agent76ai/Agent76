@@ -26,27 +26,39 @@ WALLETS = {
 
 DEXSCREENER_URL = "https://api.dexscreener.com/latest/dex/tokens/{mint}"
 RUGCHECK_URL = "https://api.rugcheck.xyz/v1/tokens/{mint}/report"
-TIMEOUT_SECONDS = 10
+TIMEOUT_SECONDS = 20
 USER_AGENT = "agent76-monitor/0.1 (read-only)"
 
 
-def fetch_json(url, timeout=TIMEOUT_SECONDS):
-    """GET a URL and return parsed JSON, or None on any failure."""
-    request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
-    try:
-        with urllib.request.urlopen(request, timeout=timeout) as response:
-            return json.loads(response.read().decode("utf-8"))
-    except (urllib.error.URLError, TimeoutError, ValueError, OSError):
-        return None
+def fetch_json(url, timeout=TIMEOUT_SECONDS, retries=3):
+    """GET a URL and return parsed JSON, or None after retries."""
+    for _ in range(retries):
+        request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+        try:
+            with urllib.request.urlopen(request, timeout=timeout) as response:
+                return json.loads(response.read().decode("utf-8"))
+        except (urllib.error.URLError, TimeoutError, ValueError, OSError):
+            continue
+    return None
 
 
 def fetch_dexscreener_pairs(mint):
-    """Return the list of DexScreener pairs for a mint ([] if unavailable)."""
+    """Return DexScreener pairs for a mint ([] if unavailable).
+
+    Tries the token-pairs endpoint first, then the legacy tokens
+    endpoint; each fetch retries, so one transient failure does not
+    turn market cap / liquidity / price into "unknown".
+    """
+    data = fetch_json(
+        f"https://api.dexscreener.com/token-pairs/v1/solana/{mint}")
+    if isinstance(data, list) and data:
+        return data
     data = fetch_json(DEXSCREENER_URL.format(mint=mint))
-    if not isinstance(data, dict):
-        return []
-    pairs = data.get("pairs")
-    return pairs if isinstance(pairs, list) else []
+    if isinstance(data, dict):
+        pairs = data.get("pairs")
+        if isinstance(pairs, list):
+            return pairs
+    return data if isinstance(data, list) else []
 
 
 def fetch_rugcheck_report(mint):
