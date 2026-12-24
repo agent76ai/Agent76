@@ -1,9 +1,30 @@
 """Agent 76 group bot: Rose-style moderation + Cherry-style crypto tools, legit only.
-State in memory (per-group settings, warns, notes, filters, raid scores, premium flags)."""
+State persisted to state.json (survives restart; Render redeploy resets — /export backs up)."""
 import os, json, time, urllib.request
 from collections import defaultdict, deque
 TOKEN = os.environ.get("TG_BOT_TOKEN", "")
-state = {"groups": {}, "pending": {}}
+state = {"groups": {}, "pending": {}, "feds": {}}
+STATE_FILE = os.path.join(os.path.dirname(__file__), "state.json")
+def _save():
+    try:
+        out = {"groups": {}, "feds": state.get("feds", {})}
+        for cid, grp in state["groups"].items():
+            out["groups"][cid] = {k: (sorted(v) if isinstance(v, set) else
+                dict(v) if isinstance(v, defaultdict) else v)
+                for k, v in grp.items() if k not in ("flood", "joins")}
+        with open(STATE_FILE, "w") as f: json.dump(out, f)
+    except Exception: pass
+def _load():
+    try:
+        with open(STATE_FILE) as f: data = json.load(f)
+        state["feds"] = data.get("feds", {})
+        for cid, saved in (data.get("groups") or {}).items():
+            grp = g(int(cid)) if cid.lstrip("-").isdigit() else g(cid)
+            for k, v in saved.items():
+                if k in ("locks", "federation_bans", "approved"): grp[k] = set(v)
+                elif k in ("warns", "raid_scores", "invites"): grp[k] = defaultdict(int, {int(a): b for a, b in v.items()})
+                else: grp[k] = v
+    except Exception: pass
 DEFAULT_RULES = """🛰️ GROUP RULES
 1. No spam, scams, or fake contracts — official contract only from admins
 2. No DM soliciting / no “support” impersonators
@@ -18,7 +39,14 @@ def g(chat_id):
         "antiflood": 0, "flood": defaultdict(deque), "raid": None, "raid_scores": defaultdict(int),
         "invites": defaultdict(int), "token": None, "buy_min_usd": 10, "buy_media": None,
         "buy_media_type": None, "last_sig": None, "premium": False, "scheduled": [],
-        "federation_bans": set(), "approved": set(), "portal": False})
+        "federation_bans": set(), "approved": set(), "portal": False,
+        "goodbye": None, "allowlist": [], "block_penalty": "delete",
+        "warn_mode": "ban", "captcha_mode": "button", "captcha_kick_min": 5,
+        "captcha_rules": False, "unverified": {}, "antiraid": False,
+        "autoantiraid": 0, "antiraid_until": 0, "joins": deque(),
+        "socials": {}, "tokens": [], "raid_goal": 0, "members": {},
+        "invite_links": {}, "fed": None, "ads": [], "trending": False})
+_load()
 def api(method, payload):
     if not TOKEN: return {"ok": False, "error": "TG_BOT_TOKEN not set"}
     req = urllib.request.Request(f"https://api.telegram.org/bot{TOKEN}/{method}",
@@ -36,7 +64,11 @@ HELP = """🤖 Agent 76 group bot
 /filter <word> <reply> /block <word> /lock links|media|forwards /unlock <type>
 /warn /mute /unmute /kick /ban /unban (reply to user)
 /captcha on|off /setflood <n> /raid <x-link> /raidscore /invites
-/buybot <contract|off> /buymin <usd> /buymedia /portal on|off /premium /help"""
+/buybot <contract|off> /add <contract> /buymin <usd> /buymedia /settings website|x|tg <link>
+/antiraid on|off /autoantiraid <n> /captchamode button|math|text /tban 3d /tmute 1h
+/setwarnlimit /setwarnmode /purge <n> /promote /demote /approve /report /mentionall
+/invitelink /portallink /raidstop /raidproof <link> /schedule <min> <text>
+/newfed <name> /joinfed <name> /fban /funban /export /trend /advertise /premium /help"""
 def handle(update):
     msg = update.get("message") or update.get("edited_message") or {}
     chat = msg.get("chat") or {}; chat_id = chat.get("id")
@@ -44,14 +76,45 @@ def handle(update):
     text = msg.get("text") or ""
     if not chat_id: return {"ok": True}
     grp = g(chat_id)
+    if uid and user.get("username"): grp["members"][str(uid)] = user["username"]
+    cm = update.get("chat_member") or {}
+    if cm:
+        link = (cm.get("invite_link") or {}).get("invite_link")
+        owner = grp["invite_links"].get(link)
+        if owner and (cm.get("new_chat_member") or {}).get("status") == "member":
+            grp["invites"][int(owner)] += 1; _save()
+        return {"ok": True}
+    left = msg.get("left_chat_member")
+    if left and grp.get("goodbye"):
+        send(chat_id, grp["goodbye"].replace("{name}", left.get("first_name", "")))
     # new members
     for m in msg.get("new_chat_members") or []:
         if m.get("id") in grp["federation_bans"]:
             api("banChatMember", {"chat_id": chat_id, "user_id": m["id"]}); continue
+        now = time.time(); grp["joins"].append(now)
+        while grp["joins"] and now - grp["joins"][0] > 60: grp["joins"].popleft()
+        if grp.get("autoantiraid") and len(grp["joins"]) > grp["autoantiraid"]:
+            grp["antiraid"] = True; grp["antiraid_until"] = now + 6 * 3600
+            send(chat_id, "🛡️ AntiRaid ON: mass joins detected. New joiners temp-banned 1h.")
+        if grp.get("antiraid") and now < grp.get("antiraid_until", 0):
+            api("banChatMember", {"chat_id": chat_id, "user_id": m["id"],
+                "until_date": int(now) + 3600}); continue
         if grp["captcha"]:
             api("restrictChatMember", {"chat_id": chat_id, "user_id": m["id"],
                 "permissions": {"can_send_messages": False}})
-            send(chat_id, f"Welcome {m.get('first_name','')}. Reply /verify to unlock chat.")
+            mode = grp.get("captcha_mode", "button")
+            if mode == "math":
+                a, b = int(now) % 9 + 2, int(now / 7) % 9 + 2
+                grp["unverified"][str(m["id"])] = {"answer": str(a + b), "since": now}
+                send(chat_id, f"Welcome {m.get('first_name','')}. Solve: {a} + {b} = ? Reply /verify <answer>")
+            elif mode == "text":
+                code = str(int(now) % 9000 + 1000)
+                grp["unverified"][str(m["id"])] = {"answer": code, "since": now}
+                send(chat_id, f"Welcome {m.get('first_name','')}. Reply /verify {code} to unlock chat.")
+            else:
+                grp["unverified"][str(m["id"])] = {"answer": "", "since": now}
+                extra = " Read /rules first." if grp.get("captcha_rules") else ""
+                send(chat_id, f"Welcome {m.get('first_name','')}. Reply /verify to unlock chat.{extra}")
         elif grp["welcome"]:
             send(chat_id, grp["welcome"].replace("{name}", m.get("first_name", "")))
     if state["pending"].get((chat_id, uid)) == "/buymedia":
@@ -70,10 +133,25 @@ def handle(update):
         # locks / blocklist / filters / antiflood
         low = text.lower()
         if uid not in grp["approved"]:
-            if "links" in grp["locks"] and ("http" in low or "t.me/" in low):
+            allowed = any(d in low for d in grp.get("allowlist", []))
+            lock_hit = (
+                ("links" in grp["locks"] and ("http" in low or "t.me/" in low) and not allowed) or
+                ("invitelink" in grp["locks"] and "t.me/+" in low) or
+                ("media" in grp["locks"] and any(msg.get(k) for k in ("photo","video","animation","document"))) or
+                ("stickers" in grp["locks"] and msg.get("sticker")) or
+                ("polls" in grp["locks"] and msg.get("poll")) or
+                ("forwards" in grp["locks"] and (msg.get("forward_origin") or msg.get("forward_from"))) or
+                ("anonchannel" in grp["locks"] and msg.get("sender_chat")))
+            if lock_hit:
                 api("deleteMessage", {"chat_id": chat_id, "message_id": msg["message_id"]}); return {"ok": True}
             if any(w in low for w in grp["blocklist"]):
-                api("deleteMessage", {"chat_id": chat_id, "message_id": msg["message_id"]}); return {"ok": True}
+                api("deleteMessage", {"chat_id": chat_id, "message_id": msg["message_id"]})
+                if grp.get("block_penalty") == "mute":
+                    api("restrictChatMember", {"chat_id": chat_id, "user_id": uid,
+                        "permissions": {"can_send_messages": False}, "until_date": int(time.time()) + 3600})
+                elif grp.get("block_penalty") == "ban":
+                    api("banChatMember", {"chat_id": chat_id, "user_id": uid})
+                return {"ok": True}
             if grp["antiflood"]:
                 dq = grp["flood"][uid]; now = time.time(); dq.append(now)
                 while dq and now - dq[0] > 10: dq.popleft()
@@ -93,9 +171,14 @@ def handle(update):
     target = ((msg.get("reply_to_message") or {}).get("from") or {}).get("id")
     if cmd == "/help" or cmd == "/start": send(chat_id, HELP)
     elif cmd == "/verify":
-        api("restrictChatMember", {"chat_id": chat_id, "user_id": uid,
-            "permissions": {"can_send_messages": True, "can_send_media_messages": True}})
-        send(chat_id, "Verified. Welcome in. 🛰️")
+        pending = grp["unverified"].get(str(uid)) or {}
+        if pending.get("answer") and arg != pending["answer"]:
+            send(chat_id, "Wrong answer. Try /verify <answer> again.")
+        else:
+            grp["unverified"].pop(str(uid), None)
+            api("restrictChatMember", {"chat_id": chat_id, "user_id": uid,
+                "permissions": {"can_send_messages": True, "can_send_media_messages": True}})
+            send(chat_id, "Verified. Welcome in. 🛰️")
     elif cmd == "/rules": send(chat_id, grp["rules"] or "No rules set. Admin: /setrules <text>")
     elif cmd == "/get": send(chat_id, grp["notes"].get(arg, "Note not found."))
     elif cmd == "/raidscore":
@@ -189,6 +272,22 @@ def handle(update):
             risk_line = ("\nRugCheck risks: " + "; ".join(risks)) if risks else ""
             send(chat_id, f"🛰️ <a href=\"https://agent76.agent76ai.workers.dev\">Agent 76 check</a>\n{arg}\n{stamp}\n{name} (${symbol})\n{age_line}\nMarket cap: {money(mcap)}\nLiquidity ({pair_source}): {money(liq)}\nPrice: {price_line}\nCreator/insider: {pct(creator_pct)}\nTop-10: {pct(top10)}\n{bundle_line}\nWhy: {why}{risk_line}\nNot a guarantee. Not financial advice. DYOR.", parse_mode="HTML", link_preview_options={"is_disabled": True})
         except Exception as e: send(chat_id, f"Check failed: {e}")
+    elif cmd == "/report":
+        admins = [a for a in (api("getChatAdministrators", {"chat_id": chat_id}).get("result") or []) if isinstance(a, dict)]
+        tags = " ".join("@" + a["user"]["username"] for a in admins if a.get("user", {}).get("username"))
+        send(chat_id, f"🚨 Report from {user.get('first_name','member')}: {(arg + ' ' + rest).strip() or 'see replied message'} {tags}")
+    elif cmd == "/raidproof":
+        if grp.get("raid") and arg:
+            grp["raid_scores"][uid] += 1
+            send(chat_id, f"Raid proof logged. Your score: {grp['raid_scores'][uid]}")
+        else: send(chat_id, "No active raid, or send proof link: /raidproof <link>")
+    elif cmd == "/notes": send(chat_id, "Notes: " + (", ".join(grp["notes"]) or "none"))
+    elif cmd == "/filters": send(chat_id, "Filters: " + (", ".join(grp["filters"]) or "none"))
+    elif cmd == "/blocklist": send(chat_id, "Blocklist: " + (", ".join(grp["blocklist"]) or "none"))
+    elif cmd == "/adminlist":
+        admins = [a for a in (api("getChatAdministrators", {"chat_id": chat_id}).get("result") or []) if isinstance(a, dict)]
+        send(chat_id, "Admins:\n" + "\n".join(
+            (a.get("user") or {}).get("first_name", "?") for a in admins))
     elif not admin:
         send(chat_id, "Admins only.")
     elif cmd == "/setrules": grp["rules"] = (arg + " " + rest).strip(); send(chat_id, "Rules set.")
@@ -221,12 +320,130 @@ def handle(update):
         if cmd == "/warn":
             grp["warns"][target] += 1
             if grp["warns"][target] >= grp["warn_limit"]:
-                api("banChatMember", {"chat_id": chat_id, "user_id": target}); send(chat_id, "Warn limit reached: banned.")
+                mode = grp.get("warn_mode", "ban")
+                if mode == "kick":
+                    api("banChatMember", {"chat_id": chat_id, "user_id": target}); api("unbanChatMember", {"chat_id": chat_id, "user_id": target})
+                elif mode == "mute":
+                    api("restrictChatMember", {"chat_id": chat_id, "user_id": target, "permissions": {"can_send_messages": False}, "until_date": int(time.time()) + 86400})
+                else: api("banChatMember", {"chat_id": chat_id, "user_id": target})
+                send(chat_id, f"Warn limit reached: {mode}.")
             else: send(chat_id, f"Warning {grp['warns'][target]}/{grp['warn_limit']}.")
         elif cmd == "/mute": api("restrictChatMember", {"chat_id": chat_id, "user_id": target, "permissions": {"can_send_messages": False}}); send(chat_id, "Muted.")
         elif cmd == "/unmute": api("restrictChatMember", {"chat_id": chat_id, "user_id": target, "permissions": {"can_send_messages": True}}); send(chat_id, "Unmuted.")
         elif cmd == "/kick": api("banChatMember", {"chat_id": chat_id, "user_id": target}); api("unbanChatMember", {"chat_id": chat_id, "user_id": target}); send(chat_id, "Kicked.")
         elif cmd == "/ban": api("banChatMember", {"chat_id": chat_id, "user_id": target}); grp["federation_bans"].add(target); send(chat_id, "Banned + federation list.")
         elif cmd == "/unban": api("unbanChatMember", {"chat_id": chat_id, "user_id": target}); grp["federation_bans"].discard(target); send(chat_id, "Unbanned.")
+    elif cmd == "/goodbye": grp["goodbye"] = (arg + " " + rest).strip(); send(chat_id, "Goodbye set.")
+    elif cmd == "/setwarnlimit": grp["warn_limit"] = int(arg or 3); send(chat_id, f"Warn limit {grp['warn_limit']}.")
+    elif cmd == "/setwarnmode": grp["warn_mode"] = arg; send(chat_id, f"Warn mode: {arg} (ban/kick/mute)")
+    elif cmd == "/warns" and target: send(chat_id, f"Warns: {grp['warns'][target]}/{grp['warn_limit']}")
+    elif cmd == "/unwarn" and target:
+        grp["warns"][target] = max(0, grp["warns"][target] - 1); send(chat_id, f"Warns now {grp['warns'][target]}.")
+    elif cmd in ("/tban", "/tmute") and target:
+        mult = {"m": 60, "h": 3600, "d": 86400, "w": 604800}
+        dur = int(arg[:-1]) * mult.get(arg[-1:], 3600) if arg and arg[-1] in mult else 3600
+        if cmd == "/tban": api("banChatMember", {"chat_id": chat_id, "user_id": target, "until_date": int(time.time()) + dur})
+        else: api("restrictChatMember", {"chat_id": chat_id, "user_id": target, "permissions": {"can_send_messages": False}, "until_date": int(time.time()) + dur})
+        send(chat_id, f"{'Temp-banned' if cmd == '/tban' else 'Temp-muted'} for {arg}.")
+    elif cmd == "/captchamode": grp["captcha_mode"] = arg; send(chat_id, f"Captcha mode: {arg} (button/math/text)")
+    elif cmd == "/captchakick": grp["captcha_kick_min"] = int(arg or 5); send(chat_id, f"Unverified kicked after {arg} min (checked on next join/message).")
+    elif cmd == "/captcharules": grp["captcha_rules"] = arg == "on"; send(chat_id, f"Captcha rules prompt {'on' if grp['captcha_rules'] else 'off'}.")
+    elif cmd == "/antiraid":
+        grp["antiraid"] = arg == "on"; grp["antiraid_until"] = time.time() + 6 * 3600 if arg == "on" else 0
+        send(chat_id, f"AntiRaid {'ON 6h: new joiners temp-banned 1h' if arg == 'on' else 'off'}.")
+    elif cmd == "/autoantiraid": grp["autoantiraid"] = int(arg or 0); send(chat_id, f"AutoAntiRaid at >{arg} joins/min.")
+    elif cmd == "/allowlist":
+        if arg: grp["allowlist"].append(arg.lower())
+        send(chat_id, "Allowlist: " + (", ".join(grp["allowlist"]) or "none"))
+    elif cmd == "/blockpenalty": grp["block_penalty"] = arg; send(chat_id, f"Blocklist penalty: {arg} (delete/mute/ban)")
+    elif cmd == "/rmnote": grp["notes"].pop(arg, None); send(chat_id, f"Note '{arg}' removed.")
+    elif cmd == "/stop": grp["filters"].pop(arg.lower(), None); send(chat_id, f"Filter '{arg}' removed.")
+    elif cmd == "/unblock":
+        if arg.lower() in grp["blocklist"]: grp["blocklist"].remove(arg.lower())
+        send(chat_id, f"Unblocked: {arg}")
+    elif cmd == "/purge":
+        n = min(int(arg or 10), 100); mid = msg["message_id"]
+        for i in range(mid - n, mid):
+            api("deleteMessage", {"chat_id": chat_id, "message_id": i})
+        send(chat_id, f"Purged up to {n} messages.")
+    elif cmd == "/promote" and target:
+        api("promoteChatMember", {"chat_id": chat_id, "user_id": target, "can_delete_messages": True, "can_restrict_members": True}); send(chat_id, "Promoted.")
+    elif cmd == "/demote" and target:
+        api("promoteChatMember", {"chat_id": chat_id, "user_id": target, "can_delete_messages": False, "can_restrict_members": False}); send(chat_id, "Demoted.")
+    elif cmd == "/approve" and target: grp["approved"].add(target); send(chat_id, "Approved: locks/blocklist exempt.")
+    elif cmd == "/unapprove" and target: grp["approved"].discard(target); send(chat_id, "Approval removed.")
+    elif cmd == "/export":
+        send(chat_id, "Settings backup:\n" + json.dumps({k: (sorted(v) if isinstance(v, set) else dict(v) if isinstance(v, defaultdict) else v) for k, v in grp.items() if k not in ("flood", "joins")})[:3500])
+    elif cmd == "/newfed":
+        state["feds"][arg] = {"owner": uid, "admins": [uid], "bans": [], "chats": [chat_id]}
+        grp["fed"] = arg; send(chat_id, f"Federation '{arg}' created. Other groups: /joinfed {arg}")
+    elif cmd == "/joinfed" and arg in state["feds"]:
+        state["feds"][arg]["chats"].append(chat_id); grp["fed"] = arg; send(chat_id, f"Joined federation '{arg}'.")
+    elif cmd == "/fban" and target and grp.get("fed"):
+        fed = state["feds"][grp["fed"]]
+        if target not in fed["bans"]: fed["bans"].append(target)
+        for c in fed["chats"]: api("banChatMember", {"chat_id": c, "user_id": target})
+        send(chat_id, f"Federation-banned in {len(fed['chats'])} groups.")
+    elif cmd == "/funban" and target and grp.get("fed"):
+        fed = state["feds"][grp["fed"]]
+        if target in fed["bans"]: fed["bans"].remove(target)
+        for c in fed["chats"]: api("unbanChatMember", {"chat_id": c, "user_id": target})
+        send(chat_id, "Federation unbanned.")
+    elif cmd == "/add":
+        if arg and arg not in grp["tokens"]: grp["tokens"].append(arg)
+        grp["token"] = arg; grp["last_sig"] = None
+        send(chat_id, f"Token added. Watching {len(grp['tokens'])} token(s) for buys.")
+    elif cmd == "/settings":
+        # /settings website|x|tg <link>
+        if arg in ("website", "x", "tg") and rest: grp["socials"][arg] = rest
+        send(chat_id, "Socials: " + json.dumps(grp["socials"]))
+    elif cmd == "/raidstop": grp["raid"] = None; send(chat_id, "Raid stopped. Scores: /raidscore")
+    elif cmd == "/raidgoal": grp["raid_goal"] = int(arg or 0); send(chat_id, f"Raid goal: {arg} proofs.")
+    elif cmd == "/mentionall":
+        tags = ["@" + u for u in list(grp["members"].values())[:50]]
+        send(chat_id, ((arg + " " + rest).strip() or "📣") + "\n" + " ".join(tags))
+    elif cmd == "/invitelink":
+        r = api("createChatInviteLink", {"chat_id": chat_id, "name": str(uid), "creates_join_request": False})
+        link = ((r.get("result") or {}).get("invite_link"))
+        if link: grp["invite_links"][link] = uid
+        send(chat_id, f"Your invite link (joins count to you): {link or 'failed — bot needs invite permission'}")
+    elif cmd == "/portallink":
+        r = api("createChatInviteLink", {"chat_id": chat_id, "member_limit": 1,
+                "expire_date": int(time.time()) + 3600})
+        link = ((r.get("result") or {}).get("invite_link"))
+        send(chat_id, f"One-use portal link (1h): {link or 'failed — bot needs invite permission'}")
+    elif cmd == "/schedule":
+        # /schedule <minutes> <text>
+        try:
+            mins = int(arg); text_sched = rest
+            grp["scheduled"].append({"at": time.time() + mins * 60, "text": text_sched})
+            send(chat_id, f"Scheduled in {mins} min.")
+        except ValueError: send(chat_id, "Use /schedule <minutes> <text>")
+    elif cmd == "/trend":
+        grp["trending"] = True
+        send(chat_id, "Trending placement requested. Paid placement is arranged via @Agent76AI — no fake volume, ever.")
+    elif cmd == "/advertise":
+        grp["ads"].append((arg + " " + rest).strip())
+        send(chat_id, "Button ad queued for review via @Agent76AI.")
+    elif cmd == "/setpremium":
+        grp["premium"] = arg == "on"; send(chat_id, f"Premium {'active ✅' if grp['premium'] else 'off'}.")
     else: send(chat_id, HELP)
+    _save()
     return {"ok": True}
+
+
+def sweep():
+    """Scheduled broadcasts + captcha kick timer. Called every minute."""
+    now = time.time()
+    for chat_id, grp in list(state["groups"].items()):
+        due = [x for x in grp.get("scheduled", []) if x.get("at", 0) <= now]
+        grp["scheduled"] = [x for x in grp.get("scheduled", []) if x.get("at", 0) > now]
+        for x in due:
+            send(int(chat_id), x.get("text", ""))
+        kick_after = (grp.get("captcha_kick_min") or 5) * 60
+        for uid, pend in list((grp.get("unverified") or {}).items()):
+            if now - pend.get("since", now) > kick_after:
+                api("banChatMember", {"chat_id": int(chat_id), "user_id": int(uid)})
+                api("unbanChatMember", {"chat_id": int(chat_id), "user_id": int(uid)})
+                grp["unverified"].pop(uid, None)
+    _save()
