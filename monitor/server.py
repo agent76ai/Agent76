@@ -84,6 +84,13 @@ def _sweep_loop():
                     print("sweep error", e, flush=True)
             time.sleep(300)
     threading.Thread(target=run, daemon=True).start()
+def _buybot_loop():
+    import threading
+    def run():
+        import groupbot, buyalerts
+        buyalerts.loop(groupbot.state, groupbot.api, interval=15)
+    threading.Thread(target=run, daemon=True).start()
 if __name__ == "__main__":
     _sweep_loop()
+    _buybot_loop()
     HTTPServer(("0.0.0.0", int(os.environ.get("PORT", "10000"))), H).serve_forever()
