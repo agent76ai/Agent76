@@ -107,7 +107,7 @@ def handle(update):
             if fv.get("wash_flags"): reasons.append("wash flags: " + ", ".join(fv["wash_flags"]))
             if ch.get("rugged"): reasons.append("flagged rugged")
             stamp = "✅ PASSES CHECKS" if verdict == "VERIFIED" and not reasons else "⛔ FAILS CHECKS"
-            send(chat_id, f"🛰️ Agent 76 check\n{arg}\n{stamp}\nCreator/insider: {creator_pct}%\nTop-10: {top10}%\nBundle txs: {bs.get('bundle_tx_count')} | Sniper txs: {bs.get('sniper_tx_count')}\nWhy: {'; '.join(reasons) if reasons else 'no red flags found in checked data'}\nNot a guarantee. Not financial advice. DYOR.")
+            send(chat_id, f"🛰️ Agent 76 check\n{arg}\n{stamp}\nMarket cap: ${(pair or {}).get('marketCap') or 0:,.0f}\nLiquidity: ${fv.get('liquidity_usd') or 0:,.0f}\nPrice: ${(pair or {}).get('priceUsd') or '?'}\nCreator/insider: {creator_pct}%\nTop-10: {top10}%\nBundle txs: {bs.get('bundle_tx_count')} | Sniper txs: {bs.get('sniper_tx_count')}\nWhy: {'; '.join(reasons) if reasons else 'no red flags found in checked data'}\nNot a guarantee. Not financial advice. DYOR.")
         except Exception as e: send(chat_id, f"Check failed: {e}")
     elif not admin:
         send(chat_id, "Admins only.")
