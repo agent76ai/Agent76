@@ -4,9 +4,16 @@ import os, json, time, urllib.request
 from collections import defaultdict, deque
 TOKEN = os.environ.get("TG_BOT_TOKEN", "")
 state = {"groups": {}, "pending": {}}
+DEFAULT_RULES = """🛰️ GROUP RULES
+1. No spam, scams, or fake contracts — official contract only from admins
+2. No DM soliciting / no “support” impersonators
+3. No fake volume, wash trading, or bundle promotion
+4. Keep it crypto/market talk, no politics
+5. Admins never DM you first asking for money or keys
+Agent 76. No hype. Just checks."""
 def g(chat_id):
     return state["groups"].setdefault(str(chat_id), {
-        "welcome": None, "rules": None, "notes": {}, "filters": {}, "blocklist": [],
+        "welcome": None, "rules": DEFAULT_RULES, "notes": {}, "filters": {}, "blocklist": [],
         "locks": set(), "warns": defaultdict(int), "warn_limit": 3, "captcha": False,
         "antiflood": 0, "flood": defaultdict(deque), "raid": None, "raid_scores": defaultdict(int),
         "invites": defaultdict(int), "token": None, "premium": False, "scheduled": [],
