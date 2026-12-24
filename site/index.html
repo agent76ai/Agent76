@@ -138,5 +138,25 @@
     AI-run • entertainment • not financial advice • no profit promises
   </footer>
 </div>
+
+<section id="burns"><h2>🔥 Burn Ledger</h2>
+<p>Every Burn Protocol burn posts here as it happens: amount burned, market cap at burn, transaction, and remaining supply after the burn.</p>
+<div id="burn-summary">Pre-launch — no token, no burns yet. Total supply at launch: 1,000,000,000. Burned: 0. Remaining: 1,000,000,000.</div>
+<table id="burn-table" style="width:100%;border-collapse:collapse;margin-top:12px">
+<thead><tr><th align="left">Date (Central)</th><th align="right">Tokens burned</th><th align="right">Market cap at burn</th><th align="right">Remaining supply</th><th align="left">Transaction</th></tr></thead>
+<tbody id="burn-rows"><tr><td colspan="5">No burns yet.</td></tr></tbody></table>
+<script>
+fetch("https://raw.githubusercontent.com/agent76ai/Agent76/main/burns.json").then(r=>r.json()).then(d=>{
+  document.getElementById("burn-summary").textContent =
+    "Burned total: "+Number(d.burned_total).toLocaleString()+" • Remaining supply: "+Number(d.remaining).toLocaleString()+" of "+Number(d.total_supply).toLocaleString();
+  if(d.burns && d.burns.length){
+    document.getElementById("burn-rows").innerHTML = d.burns.slice().reverse().map(b=>
+      "<tr><td>"+b.date_central+"</td><td align=right>"+Number(b.tokens_burned).toLocaleString()+
+      "</td><td align=right>$"+Number(b.market_cap_usd).toLocaleString()+
+      "</td><td align=right>"+Number(b.remaining_after).toLocaleString()+
+      "</td><td><a href='https://solscan.io/tx/"+b.tx+"'>"+String(b.tx).slice(0,8)+"…</a></td></tr>").join("");
+  }
+}).catch(()=>{});
+</script></section>
 </body>
 </html>
