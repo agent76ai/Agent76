@@ -24,3 +24,8 @@ def post(text):
         data=json.dumps({"text":text}).encode(), method="POST",
         headers={"Content-Type":"application/json","Authorization":"Bearer "+_token()})
     with urllib.request.urlopen(req, timeout=30) as r: return json.load(r)
+
+def me():
+    req = urllib.request.Request("https://api.x.com/2/users/me",
+        headers={"Authorization":"Bearer "+os.environ["X_ACCESS_TOKEN"]})
+    with urllib.request.urlopen(req, timeout=30) as r: return json.load(r)
