@@ -15,6 +15,14 @@ class H(BaseHTTPRequestHandler):
             body=json.dumps(out).encode()
             self.send_response(200); self.send_header("Content-Type","application/json")
             self.send_header("Content-Length",str(len(body))); self.end_headers(); self.wfile.write(body); return
+        if self.path.startswith("/check"):
+            import checks, urllib.parse
+            mint=urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query).get("mint",[""])[0]
+            try: out=checks.bundle_sniper(mint) if mint else {"error":"mint required"}
+            except Exception as e: out={"error":str(e)}
+            body=json.dumps(out).encode()
+            self.send_response(200); self.send_header("Content-Type","application/json")
+            self.send_header("Content-Length",str(len(body))); self.end_headers(); self.wfile.write(body); return
         if self.path.startswith("/x/me"):
             import xpost
             try: out=xpost.me()
