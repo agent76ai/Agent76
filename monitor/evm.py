@@ -290,6 +290,9 @@ def check(contract):
     if gp.get("buy_tax") not in (None, ""):
         tax = f"\nBuy/sell tax: {float(gp.get('buy_tax') or 0)*100:.1f}% / {float(gp.get('sell_tax') or 0)*100:.1f}%"
     why = "; ".join(reasons) if reasons else "no red flags found in measured data"
+    if top10 is not None and top10 > 40:
+        why += (f" | Note: supply concentrated in top-10 wallets ({top10}%) — red flag on a fresh "
+                "launch, normal on older tokens with exchange/treasury wallets")
     if missing: why += " | not measured: " + ", ".join(missing)
     return (f"🛰️ <a href=\"https://agent76.agent76ai.workers.dev\">Agent 76 check</a> ({chain.upper()})\n"
             f"<code>{contract}</code>\n{stamp}\n{name} (${symbol})\n{age_line}\n"
