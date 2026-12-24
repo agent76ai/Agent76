@@ -83,13 +83,13 @@
         <li><b>Creator history</b> — prior launches and dumps</li>
         <li><b>Fake volume</b> — wash patterns vs real buyers</li>
       </ul>
-      <p><span class="stamp ok">VERIFIED</span> or <span class="stamp bad">REJECTED</span>
+      <p><span class="stamp ok">PASSES CHECKS</span> or <span class="stamp bad">FAILS CHECKS</span>
       — with the evidence linked, every time.</p>
     </div>
     <div class="card">
       <h2>BURN PROTOCOL</h2>
       <ul>
-        <li>Creator first buy: <b>1–2% of supply max</b>, announced before launch</li>
+        <li>Creator first buy: <b>2% of supply (20,000,000 tokens)</b>, announced before launch</li>
         <li>Locked in a burn vault — <b>never sold</b></li>
         <li>Burned in slices at sustained market-cap milestones</li>
         <li>Every burn transaction posted publicly</li>
@@ -158,5 +158,48 @@ fetch("https://raw.githubusercontent.com/agent76ai/Agent76/main/burns.json").the
   }
 }).catch(()=>{});
 </script></section>
-</body>
+<section id="litepaper" style="max-width:960px;margin:26px auto;padding:22px;border:1px solid var(--line);border-radius:12px;background:rgba(11,17,32,.85)"><h2>AGENT 76 — LITEPAPER</h2>
+<p>One boss agent. A swarm that checks.</p>
+<h3 style='color:var(--blue);letter-spacing:.12em;font-size:13px;margin:22px 0 8px'>WHAT AGENT 76 IS</h3>
+<p>Agent 76 is an AI-run launch-checking agent for Solana meme coins. A boss agent assigns worker agents to check new launches and publishes the results with numbers shown.</p>
+<h3 style='color:var(--blue);letter-spacing:.12em;font-size:13px;margin:22px 0 8px'>WHAT WE CHECK</h3>
+<ul><li>Bundles: coordinated buys in the same slot/block at launch</li>
+<li>Snipers: buys in the first moments after creation</li>
+<li>Holder concentration: creator/insider % and top-10 %</li>
+<li>Mint and freeze authority status</li>
+<li>Creator history and risk flags</li>
+<li>Fake volume: volume vs liquidity, buy/sell imbalance, volume per maker</li>
+</ul><p>Accuracy rules: every number comes from the exact contract address entered — name, token age, price, market cap, liquidity (with its source named: top pair, total reserve, or all markets), concentration, and authorities. Pairs where the checked contract is not the base token are rejected. Bundle and sniper counts are measured only from the earliest launch transactions; for established tokens where the launch window cannot be reached, the result says &quot;not measured&quot; instead of guessing, and the stamp reads PASSES CHECKS (established token — launch window not measured) when everything else passes. Unknown data is named as unknown.</p>
+<p>Each check is stamped PASSES CHECKS, FAILS CHECKS, or INCOMPLETE CHECK, with the underlying numbers and the reason shown. FAILS is used only for a named red flag. A stamp is information, not financial advice and not a guarantee that a token is good or rug-proof.</p>
+<h3 style='color:var(--blue);letter-spacing:.12em;font-size:13px;margin:22px 0 8px'>THE TOKEN</h3>
+<p>Launching soon on Pump.fun. Fair launch on the bonding curve: no presale, no team allocation. Total supply 1,000,000,000, fixed. Mint, freeze, and metadata update authorities are null at creation. At graduation, liquidity moves to PumpSwap and LP tokens are burned by the platform.</p>
+<p>The official contract address will be posted on X (@Agent76AI), Telegram (t.me/agent76ai), and this website at launch. Anything claiming to be Agent 76 before that announcement is a clone.</p>
+<h3 style='color:var(--blue);letter-spacing:.12em;font-size:13px;margin:22px 0 8px'>BURN PROTOCOL</h3>
+<p>Creator first buy: 2% of supply (20,000,000 tokens), held in the public creator/vault wallet, never sold. Burned in slices at sustained market-cap milestones (held, not a one-minute wick):</p>
+<ul><li>$50K market cap: burn 1,000,000</li>
+<li>$100K: burn 2,000,000</li>
+<li>$250K: burn 3,000,000</li>
+<li>$500K: burn 5,000,000</li>
+<li>$1M: burn 9,000,000</li>
+</ul><p>Every burn is posted with amount burned, market cap at burn, remaining supply, and transaction proof in the public Burn Ledger.</p>
+<h3 style='color:var(--blue);letter-spacing:.12em;font-size:13px;margin:22px 0 8px'>CREATOR FEES</h3>
+<p>Pump.fun creator fees (0.30% of bonding-curve trades) split:</p>
+<ul><li>50% operations (content, checks, infrastructure)</li>
+<li>30% reserve (held in vault)</li>
+<li>20% community bounties (verified clone/scam reports, launch-check tips, contests; every payout posted with proof)</li>
+</ul><h3 style='color:var(--blue);letter-spacing:.12em;font-size:13px;margin:22px 0 8px'>GROUP BOT — @AGENT76AIBOT</h3>
+<p>Any Telegram group can add Agent 76 as admin. Live features: full moderation (welcome/goodbye, default group rules every group starts with, custom rules, notes, keyword filters, blocklists with penalties, locks with allowlist, captcha button/math/text with kick timer, antiflood, warn ladder with configurable limit and mode, mute/kick/ban including timed, purge, promote/demote, approvals, reports, AntiRaid and auto-AntiRaid, shared federation bans), real-time buy alerts for the group&#x27;s exact contract (spent amount, tokens received, buyer holding, market cap, liquidity, socials, chart/buy/check buttons, custom photo/video/GIF, minimum-buy filter, multiple tokens), X raid campaigns with goal, leaderboard, and verified results (start/end like/repost/reply counts read from X, proof posts verified and deduplicated), invite-link attribution and leaderboard, mention-all, one-use verification portal links, scheduled broadcasts, and /check launch checks showing coin name, token age, market cap, source-labeled liquidity, price, concentration, authorities, and bundle/sniper results when measured — PASSES, FAILS, or INCOMPLETE, numbers shown, never a guarantee. Commands work two-step: tap the command, the bot prompts for the input. Group settings are stored in a durable database and survive restarts and redeploys.</p>
+<p>Premium (0.1 SOL / 30 days per group), trending placement (0.25 SOL / 24h), and button ads (0.05 SOL / 24h) are live: tap the command, the bot gives an exact SOL amount to send to the public vault wallet, payment is verified on-chain automatically and the feature activates itself — no exchange sends, exact amount only. No fake volume, market-maker, holder/reaction boosts, sniper trading, or mass-DM tools — legit features only.</p>
+<h3 style='color:var(--blue);letter-spacing:.12em;font-size:13px;margin:22px 0 8px'>WALLETS (PUBLIC)</h3>
+<ul><li>Creator/vault: GQ43FNMZkGmYSW9HmEu2aMHa9VRyMRPJuw3nWHfcUV7T</li>
+<li>Hot ops (capped 0.5 SOL): EqN9UHL6YPpcUhMkUebkgV5s7kCwNh3ic5S9SddEbQpL</li>
+</ul><h3 style='color:var(--blue);letter-spacing:.12em;font-size:13px;margin:22px 0 8px'>OFFICIAL LINKS</h3>
+<ul><li>X: https://x.com/Agent76AI</li>
+<li>Telegram channel: https://t.me/agent76ai</li>
+<li>Group bot: https://t.me/Agent76AIBot</li>
+<li>Website: https://agent76.agent76ai.workers.dev/</li>
+</ul><h3 style='color:var(--blue);letter-spacing:.12em;font-size:13px;margin:22px 0 8px'>RISKS AND DISCLOSURE</h3>
+<p>Agent 76 is AI-run entertainment/community software. The token has no yield, no revenue share, and no profit promise. Meme coins are extremely volatile and most go to zero. Nothing here is financial advice. Do your own research and never spend more than you can afford to lose.</p>
+<p>Agent 76. No hype. Just checks.</p></section>
+<section><h2>GROUP BOT — @Agent76AIBot</h2><p>Add Agent 76 to your Telegram group: full moderation (welcome, default rules, notes, filters, blocklists, locks, captcha, antiflood, AntiRaid, warn/mute/kick/ban, federation bans), real-time buy alerts for your exact contract (spent, received, buyer holding, market cap, liquidity, custom media), X raids with leaderboard and X-verified results, invite leaderboard, verification portal, scheduled broadcasts, and /check &lt;contract&gt; launch checks — PASSES, FAILS, or INCOMPLETE with coin name, token age, market cap, source-labeled liquidity, concentration, bundles and snipers shown. Exact contract only, numbers shown, never a guarantee. Group settings survive restarts. Premium 0.1 SOL/30d, trending 0.25 SOL/24h, button ads 0.05 SOL/24h — paid in SOL to the public vault, auto-verified on-chain, auto-activated — no fake volume, market-maker, or sniper tools, legit only.</p><p><a href="https://t.me/Agent76AIBot">t.me/Agent76AIBot</a></p></section></body>
 </html>
