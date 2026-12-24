@@ -87,7 +87,13 @@ def _sweep_loop():
 def _buybot_loop():
     import threading
     def run():
-        import groupbot, buyalerts
+        import groupbot, buyalerts, threading, time
+        def sweeper():
+            while True:
+                try: groupbot.sweep()
+                except Exception as e: print("sweep error", e, flush=True)
+                time.sleep(60)
+        threading.Thread(target=sweeper, daemon=True).start()
         buyalerts.loop(groupbot.state, groupbot.api, interval=15)
     threading.Thread(target=run, daemon=True).start()
 if __name__ == "__main__":
