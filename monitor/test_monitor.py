@@ -34,9 +34,16 @@ RISKY_REPORT = {
 
 PAIRS = [
     {"dexId": "pumpswap", "priceUsd": "0.001", "marketCap": 50000,
-     "liquidity": {"usd": 9000}},
+     "liquidity": {"usd": 9000},
+     "baseToken": {"address": "MintX"}, "quoteToken": {"address": "SOL"}},
     {"dexId": "raydium", "priceUsd": "0.0011", "marketCap": 55000,
-     "liquidity": {"usd": 20000}},
+     "liquidity": {"usd": 20000},
+     "baseToken": {"address": "MintX"}, "quoteToken": {"address": "SOL"}},
+    # Higher liquidity but MintX is only the QUOTE token: describes the
+    # other token and must never be picked for MintX.
+    {"dexId": "wrongpair", "priceUsd": "1038", "marketCap": 8000000,
+     "liquidity": {"usd": 999999},
+     "baseToken": {"address": "OtherMint"}, "quoteToken": {"address": "MintX"}},
 ]
 
 
@@ -87,8 +94,10 @@ class TestFetchersMocked(unittest.TestCase):
             self.assertEqual(mon.fetch_rugcheck_report("MintX"), {})
 
     def test_best_pair_picks_highest_liquidity(self):
-        self.assertEqual(mon.best_pair(PAIRS)["dexId"], "raydium")
-        self.assertIsNone(mon.best_pair([]))
+        self.assertEqual(mon.best_pair(PAIRS, "MintX")["dexId"], "raydium")
+        self.assertIsNone(mon.best_pair([], "MintX"))
+        # Quote-only pairs are not this token's pair.
+        self.assertIsNone(mon.best_pair(PAIRS, "NoSuchMint"))
 
 
 class TestReport(unittest.TestCase):
