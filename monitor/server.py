@@ -40,6 +40,16 @@ class H(BaseHTTPRequestHandler):
             body=json.dumps(groupbot.storage_status()).encode()
             self.send_response(200); self.send_header("Content-Type","application/json")
             self.send_header("Content-Length",str(len(body))); self.end_headers(); self.wfile.write(body); return
+        if self.path.startswith("/check-evm"):
+            import evm, time as _t, urllib.parse as _u
+            ca = (_u.parse_qs(_u.urlparse(self.path).query).get("ca") or [""])[0]
+            t0 = _t.time()
+            try: out = {"secs": round(_t.time()-t0,2), "text": evm.check(ca)}
+            except Exception as e: out = {"secs": round(_t.time()-t0,2), "error": str(e)}
+            out["secs"] = round(_t.time()-t0,2)
+            body=json.dumps(out).encode()
+            self.send_response(200); self.send_header("Content-Type","application/json")
+            self.send_header("Content-Length",str(len(body))); self.end_headers(); self.wfile.write(body); return
         if self.path.startswith("/wallet"):
             try:
                 import wallet
