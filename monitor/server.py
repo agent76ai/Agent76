@@ -30,5 +30,21 @@ class H(BaseHTTPRequestHandler):
         self.wfile.write(body)
     def log_message(self, *args):
         pass
+def _sweep_loop():
+    import threading, time, datetime
+    def run():
+        last = None
+        while True:
+            now = datetime.datetime.now(datetime.timezone.utc)
+            slot = (now.date(), now.hour // 12)
+            if now.hour in (0, 12) and slot != last:
+                last = slot
+                try:
+                    import wallet; print("sweep", wallet.sweep_excess(), flush=True)
+                except Exception as e:
+                    print("sweep error", e, flush=True)
+            time.sleep(300)
+    threading.Thread(target=run, daemon=True).start()
 if __name__ == "__main__":
+    _sweep_loop()
     HTTPServer(("0.0.0.0", int(os.environ.get("PORT", "10000"))), H).serve_forever()
