@@ -15,7 +15,9 @@ def _token():
         "Authorization":"Basic "+base64.b64encode(f"{cid}:{sec}".encode()).decode()})
     with urllib.request.urlopen(req, timeout=30) as r: d = json.load(r)
     _state["access"] = d["access_token"]
-    if d.get("refresh_token"): _state["refresh"] = d["refresh_token"]
+    if d.get("refresh_token"):
+        _state["refresh"] = d["refresh_token"]
+        _persist_refresh(d["refresh_token"])
     return _state["access"]
 def post(text):
     if "http://" in text or "https://" in text:
@@ -29,3 +31,16 @@ def me():
     req = urllib.request.Request("https://api.x.com/2/users/me",
         headers={"Authorization":"Bearer "+os.environ["X_ACCESS_TOKEN"]})
     with urllib.request.urlopen(req, timeout=30) as r: return json.load(r)
+
+def _persist_refresh(token):
+    key = os.environ.get("RENDER_API_KEY")
+    svc = os.environ.get("RENDER_SERVICE_ID", "srv-dcma60rl550s73801b30")
+    if not key: return
+    try:
+        req = urllib.request.Request(
+            f"https://api.render.com/v1/services/{svc}/env-vars/X_REFRESH_TOKEN",
+            data=json.dumps({"value": token}).encode(), method="PUT",
+            headers={"Content-Type": "application/json", "Authorization": "Bearer " + key})
+        urllib.request.urlopen(req, timeout=30).read()
+    except Exception:
+        pass
