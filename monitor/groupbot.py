@@ -106,6 +106,22 @@ HELP = """🤖 Agent 76 group bot
 /setwarnlimit /setwarnmode /purge <n> /promote /demote /approve /report /mentionall
 /invitelink /portallink /raidstop /raidproof <link> /schedule <min> <text>
 /newfed <name> /joinfed <name> /fban /funban /export /trend /advertise /premium /help"""
+
+def _x_post_id(link):
+    import re
+    m = re.search(r"(?:x\.com|twitter\.com)/[^/]+/status/(\d+)", link or "")
+    return m.group(1) if m else None
+def _x_metrics(post_id):
+    try:
+        import xpost
+        d = xpost.read_post(post_id)
+        if not d: return None
+        m = d.get("public_metrics") or {}
+        return {"likes": m.get("like_count",0), "reposts": m.get("retweet_count",0),
+                "replies": m.get("reply_count",0), "quotes": m.get("quote_count",0),
+                "author_id": d.get("author_id")}
+    except Exception:
+        return None
 def handle(update):
     msg = update.get("message") or update.get("edited_message") or {}
     chat = msg.get("chat") or {}; chat_id = chat.get("id")
@@ -314,10 +330,19 @@ def handle(update):
         tags = " ".join("@" + a["user"]["username"] for a in admins if a.get("user", {}).get("username"))
         send(chat_id, f"🚨 Report from {user.get('first_name','member')}: {(arg + ' ' + rest).strip() or 'see replied message'} {tags}")
     elif cmd == "/raidproof":
-        if grp.get("raid") and arg:
-            grp["raid_scores"][uid] += 1
-            send(chat_id, f"Raid proof logged. Your score: {grp['raid_scores'][uid]}")
-        else: send(chat_id, "No active raid, or send proof link: /raidproof <link>")
+        raid = grp.get("raid") if isinstance(grp.get("raid"), dict) else None
+        pid = _x_post_id(arg)
+        if not raid: send(chat_id, "No active raid.")
+        elif not pid: send(chat_id, "Proof must be an X post link: /raidproof <link>")
+        elif pid == raid.get("post_id"): send(chat_id, "That's the raid target itself — proof is your reply/quote post link.")
+        elif pid in raid.get("proofs", []): send(chat_id, "That proof was already counted.")
+        else:
+            m = _x_metrics(pid)
+            if m is None: send(chat_id, "Couldn't verify that post on X — no score. Check the link and retry.")
+            else:
+                raid.setdefault("proofs", []).append(pid)
+                grp["raid_scores"][uid] += 1
+                send(chat_id, f"✅ Proof verified on X. Your score: {grp['raid_scores'][uid]}")
     elif cmd == "/notes": send(chat_id, "Notes: " + (", ".join(grp["notes"]) or "none"))
     elif cmd == "/filters": send(chat_id, "Filters: " + (", ".join(grp["filters"]) or "none"))
     elif cmd == "/blocklist": send(chat_id, "Blocklist: " + (", ".join(grp["blocklist"]) or "none"))
@@ -351,7 +376,12 @@ def handle(update):
     elif cmd == "/buymedia":
         state["pending"][(chat_id, uid)] = "/buymedia"
         send(chat_id, "Send the photo, video, or GIF for buy alerts:")
-    elif cmd == "/raid": grp["raid"] = arg; send(chat_id, f"🏆 RAID STARTED: {arg}\nLike, repost, comment. Scores: /raidscore")
+    elif cmd == "/raid":
+        pid = _x_post_id(arg)
+        start = _x_metrics(pid) if pid else None
+        grp["raid"] = {"link": arg, "post_id": pid, "start": start, "proofs": []}
+        base = f" Starting: ❤️{start['likes']} 🔁{start['reposts']} 💬{start['replies']}" if start else " (metrics unverified)"
+        send(chat_id, f"🏆 RAID STARTED: {arg}\nLike, repost, comment.{base}\nProof: /raidproof <your reply/quote link> — verified on X. Scores: /raidscore")
     elif cmd == "/premium":
         if grp["premium"]: send(chat_id, "Premium active ✅")
         else:
@@ -438,7 +468,14 @@ def handle(update):
         # /settings website|x|tg <link>
         if arg in ("website", "x", "tg") and rest: grp["socials"][arg] = rest
         send(chat_id, "Socials: " + json.dumps(grp["socials"]))
-    elif cmd == "/raidstop": grp["raid"] = None; send(chat_id, "Raid stopped. Scores: /raidscore")
+    elif cmd == "/raidstop":
+        raid = grp.get("raid") if isinstance(grp.get("raid"), dict) else {}
+        end = _x_metrics(raid.get("post_id")) if raid.get("post_id") else None
+        start = raid.get("start")
+        grp["raid"] = None
+        if end and start:
+            send(chat_id, f"🏆 Raid stopped. Verified movement: ❤️+{end['likes']-start['likes']} 🔁+{end['reposts']-start['reposts']} 💬+{end['replies']-start['replies']} | proofs verified: {len(raid.get('proofs',[]))}. Scores: /raidscore")
+        else: send(chat_id, "Raid stopped (end metrics unverified). Scores: /raidscore")
     elif cmd == "/raidgoal": grp["raid_goal"] = int(arg or 0); send(chat_id, f"Raid goal: {arg} proofs.")
     elif cmd == "/mentionall":
         tags = ["@" + u for u in list(grp["members"].values())[:50]]
