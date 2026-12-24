@@ -44,3 +44,10 @@ def _persist_refresh(token):
         urllib.request.urlopen(req, timeout=30).read()
     except Exception:
         pass
+
+def read_post(post_id):
+    """Read one post + public metrics. $0.005, deduped per UTC day."""
+    url = f"https://api.x.com/2/tweets/{post_id}?tweet.fields=public_metrics,author_id,created_at"
+    req = urllib.request.Request(url, headers={"Authorization": "Bearer " + _token()})
+    with urllib.request.urlopen(req, timeout=30) as r: d = json.load(r)
+    return d.get("data")
