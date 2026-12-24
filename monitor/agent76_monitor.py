@@ -14,6 +14,7 @@ placeholders make main() print setup guidance instead of guessing.
 import json
 import sys
 import urllib.error
+import http.client
 import urllib.request
 
 # --- Config placeholders: fill in only with published, verified values. ---
@@ -37,7 +38,7 @@ def fetch_json(url, timeout=TIMEOUT_SECONDS, retries=3):
         try:
             with urllib.request.urlopen(request, timeout=timeout) as response:
                 return json.loads(response.read().decode("utf-8"))
-        except (urllib.error.URLError, TimeoutError, ValueError, OSError):
+        except (urllib.error.URLError, TimeoutError, ValueError, OSError, http.client.HTTPException):
             continue
     return None
 
@@ -224,3 +225,33 @@ def main(argv=None):
 
 if __name__ == "__main__":
     raise SystemExit(main())
+
+
+def fetch_geckoterminal_pair(mint):
+    """GeckoTerminal token data as a pair dict (fallback market source).
+
+    Uses tokens/multi (small response): price, FDV, and total reserve
+    across pools. Address must match the checked mint exactly.
+    """
+    data = fetch_json(
+        f"https://api.geckoterminal.com/api/v2/networks/solana/tokens/multi/{mint}")
+    rows = (data or {}).get("data") if isinstance(data, dict) else None
+    if not isinstance(rows, list) or not rows:
+        return None
+    attrs = (rows[0] or {}).get("attributes") or {}
+    if attrs.get("address") != mint:
+        return None
+    try:
+        reserve = float(attrs.get("total_reserve_in_usd") or 0)
+    except (TypeError, ValueError):
+        reserve = 0
+    return {
+        "dexId": "geckoterminal",
+        "baseToken": {"address": mint, "name": attrs.get("name"),
+                      "symbol": attrs.get("symbol")},
+        "priceUsd": attrs.get("price_usd"),
+        "marketCap": float(attrs["fdv_usd"]) if attrs.get("fdv_usd") else None,
+        "liquidity": {"usd": reserve},
+        "volume": {"h24": float((attrs.get("volume_usd") or {}).get("h24") or 0)},
+        "txns": {"h24": {"buys": None, "sells": None}},
+    }
