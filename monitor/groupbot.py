@@ -1,22 +1,59 @@
 """Agent 76 group bot: Rose-style moderation + Cherry-style crypto tools, legit only.
-State persisted to state.json (survives restart; Render redeploy resets — /export backs up)."""
+State persisted to Cloudflare D1 (agent76-state) when CF_D1_TOKEN set; state.json fallback."""
 import os, json, time, urllib.request
 from collections import defaultdict, deque
 TOKEN = os.environ.get("TG_BOT_TOKEN", "")
 state = {"groups": {}, "pending": {}, "feds": {}}
 STATE_FILE = os.path.join(os.path.dirname(__file__), "state.json")
-def _save():
+CF_ACCOUNT = os.environ.get("CF_ACCOUNT_ID", "b0c19333f3c2760a63b441feb70952d0")
+CF_D1_DB = os.environ.get("CF_D1_DB_ID", "51b30fc7-e0f5-44f3-9ad7-c42587f2e6fc")
+_d1 = {"ok": None, "error": None, "loaded": False, "saved_at": None, "groups": 0}
+def _d1_query(sql, params=None):
+    tok = os.environ.get("CF_D1_TOKEN")
+    if not tok: raise RuntimeError("CF_D1_TOKEN not set")
+    req = urllib.request.Request(
+        f"https://api.cloudflare.com/client/v4/accounts/{CF_ACCOUNT}/d1/database/{CF_D1_DB}/query",
+        data=json.dumps({"sql": sql, "params": params or []}).encode(),
+        headers={"Content-Type": "application/json", "Authorization": "Bearer " + tok})
+    with urllib.request.urlopen(req, timeout=30) as r: data = json.load(r)
+    if not data.get("success"): raise RuntimeError(str(data.get("errors"))[:300])
+    return data["result"][0]["results"]
+def _serialize():
+    out = {"groups": {}, "feds": state.get("feds", {})}
+    for cid, grp in state["groups"].items():
+        out["groups"][cid] = {k: (sorted(v) if isinstance(v, set) else
+            dict(v) if isinstance(v, defaultdict) else v)
+            for k, v in grp.items() if k not in ("flood", "joins")}
+    return out
+_last_save = [0]
+def _save(force=False):
+    now = time.time()
+    if not force and now - _last_save[0] < 5: return
+    _last_save[0] = now
     try:
-        out = {"groups": {}, "feds": state.get("feds", {})}
-        for cid, grp in state["groups"].items():
-            out["groups"][cid] = {k: (sorted(v) if isinstance(v, set) else
-                dict(v) if isinstance(v, defaultdict) else v)
-                for k, v in grp.items() if k not in ("flood", "joins")}
-        with open(STATE_FILE, "w") as f: json.dump(out, f)
+        out = _serialize(); blob = json.dumps(out)
+        try:
+            _d1_query("CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT)")
+            _d1_query("INSERT INTO kv(k,v) VALUES('state',?) ON CONFLICT(k) DO UPDATE SET v=excluded.v", [blob])
+            _d1.update(ok=True, error=None, saved_at=int(now), groups=len(out["groups"]))
+        except Exception as e:
+            _d1.update(ok=False, error=str(e)[:200])
+        with open(STATE_FILE, "w") as f: f.write(blob)
     except Exception: pass
+def storage_status():
+    return {"d1": bool(os.environ.get("CF_D1_TOKEN")), **_d1, "groups_now": len(state["groups"])}
 def _load():
     try:
-        with open(STATE_FILE) as f: data = json.load(f)
+        data = None
+        try:
+            _d1_query("CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT)")
+            rows = _d1_query("SELECT v FROM kv WHERE k='state'")
+            if rows: data = json.loads(rows[0]["v"])
+            _d1.update(ok=True, error=None, loaded=True, groups=len((data or {}).get("groups") or {}))
+        except Exception as e:
+            _d1.update(ok=False, error=str(e)[:200])
+        if data is None:
+            with open(STATE_FILE) as f: data = json.load(f)
         state["feds"] = data.get("feds", {})
         for cid, saved in (data.get("groups") or {}).items():
             grp = g(int(cid)) if cid.lstrip("-").isdigit() else g(cid)
