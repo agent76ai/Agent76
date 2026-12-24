@@ -50,6 +50,11 @@ class H(BaseHTTPRequestHandler):
             body=json.dumps(out).encode()
             self.send_response(200); self.send_header("Content-Type","application/json")
             self.send_header("Content-Length",str(len(body))); self.end_headers(); self.wfile.write(body); return
+        if self.path.startswith("/lastcheck"):
+            import groupbot
+            body=json.dumps(groupbot.state.get("last_check") or {}).encode()
+            self.send_response(200); self.send_header("Content-Type","application/json")
+            self.send_header("Content-Length",str(len(body))); self.end_headers(); self.wfile.write(body); return
         if self.path.startswith("/wallet"):
             try:
                 import wallet
