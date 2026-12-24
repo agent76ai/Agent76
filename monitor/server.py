@@ -100,8 +100,15 @@ def _buybot_loop():
                 time.sleep(60)
         threading.Thread(target=sweeper, daemon=True).start()
         def paypoll():
-            import payments
+            import payments, evm
             while True:
+                try:
+                    payments.poll(groupbot.state, groupbot.g, groupbot.send, groupbot._save)
+                    evm.poll_payments(groupbot.state, groupbot.g, groupbot.send, groupbot._save)
+                    evm.poll_buys(groupbot.state, groupbot.api)
+                except Exception as e: print("paypoll error", e, flush=True)
+                time.sleep(15)
+            while False:
                 try: payments.poll(groupbot.state, groupbot.g, groupbot.send, groupbot._save)
                 except Exception as e: print("paypoll error", e, flush=True)
                 time.sleep(15)
