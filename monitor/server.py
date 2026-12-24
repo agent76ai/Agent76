@@ -6,6 +6,15 @@ sys.path.insert(0, os.path.dirname(__file__))
 from http.server import BaseHTTPRequestHandler, HTTPServer
 class H(BaseHTTPRequestHandler):
     def do_GET(self):
+        if self.path.startswith("/jupiter/quote"):
+            import jupiter
+            try:
+                q=jupiter.quote(jupiter.SOL,"EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",100000000)
+                out={"keyed":bool(__import__("os").environ.get("JUPITER_API_KEY")),"out":q.get("outAmount")}
+            except Exception as e: out={"error":str(e)}
+            body=json.dumps(out).encode()
+            self.send_response(200); self.send_header("Content-Type","application/json")
+            self.send_header("Content-Length",str(len(body))); self.end_headers(); self.wfile.write(body); return
         if self.path.startswith("/x/me"):
             import xpost
             try: out=xpost.me()
