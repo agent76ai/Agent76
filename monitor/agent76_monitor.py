@@ -55,8 +55,12 @@ def fetch_rugcheck_report(mint):
     return data if isinstance(data, dict) else {}
 
 
-def best_pair(pairs):
-    """Pick the pair with the highest USD liquidity, defensively."""
+def best_pair(pairs, mint=None):
+    """Pick highest-liquidity pair where mint is the BASE token.
+
+    Pairs where the mint is only the quote token describe the other
+    token's name/price/market cap and must never be used for this mint.
+    """
     def liquidity(pair):
         if not isinstance(pair, dict):
             return 0.0
@@ -69,6 +73,9 @@ def best_pair(pairs):
         return 0.0
 
     valid = [p for p in pairs if isinstance(p, dict)]
+    if mint:
+        valid = [p for p in valid
+                 if ((p.get("baseToken") or {}).get("address") == mint)]
     return max(valid, key=liquidity) if valid else None
 
 
@@ -141,7 +148,7 @@ def verdict(creator_pct, top10_pct, flags):
         return "REJECTED"
     if creator_pct is not None and creator_pct > 5:
         return "REJECTED"
-    if top10_pct is not None and top10_pct > 45:
+    if top10_pct is not None and top10_pct > 40:
         return "REJECTED"
     if creator_pct is None or top10_pct is None:
         return "UNKNOWN"
@@ -157,7 +164,7 @@ def build_report(mint, pairs=None, report=None):
     if report is None:
         report = fetch_rugcheck_report(mint)
 
-    pair = best_pair(pairs)
+    pair = best_pair(pairs, mint)
     creator_pct, top10_pct = holder_concentration(report)
     flags = authority_flags(report)
     result = verdict(creator_pct, top10_pct, flags)
