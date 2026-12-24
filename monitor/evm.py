@@ -40,7 +40,14 @@ def is_evm(addr):
 
 def detect_chain(contract):
     """DexScreener pairs for exact contract; return (chain, top pair)."""
-    pairs = mon.fetch_dexscreener_pairs(contract) or []
+    pairs = []
+    for ch in ("bsc", "base", "ethereum"):
+        d = mon.fetch_json(f"https://api.dexscreener.com/token-pairs/v1/{ch}/{contract}",
+                           timeout=8, retries=1)
+        if isinstance(d, list) and d:
+            pairs = d; break
+    if not pairs:
+        pairs = mon.fetch_dexscreener_pairs(contract) or []
     best = None
     for p in pairs:
         if ((p.get("baseToken") or {}).get("address") or "").lower() != contract.lower():
