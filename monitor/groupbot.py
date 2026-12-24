@@ -81,6 +81,8 @@ def handle(update):
     elif cmd == "/invites":
         top = sorted(grp["invites"].items(), key=lambda x: -x[1])[:10]
         send(chat_id, "Invite leaderboard\n" + "\n".join(f"{u}: {s}" for u, s in top) or "No invites tracked yet.")
+    elif cmd == "/check" and not arg:
+        send(chat_id, "Paste the contract after the command like this:\n/check <contract address>")
     elif cmd == "/check" and arg:
         try:
             import checks, agent76_monitor as mon
