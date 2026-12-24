@@ -99,22 +99,43 @@ def handle(update):
     elif cmd == "/check" and arg:
         try:
             import checks, agent76_monitor as mon
-            pairs = mon.fetch_dexscreener_pairs(arg); pair = mon.best_pair(pairs)
+            pairs = mon.fetch_dexscreener_pairs(arg); pair = mon.best_pair(pairs, arg)
             report = mon.fetch_rugcheck_report(arg)
             creator_pct, top10 = mon.holder_concentration(report)
             flags = mon.authority_flags(report)
             verdict = mon.verdict(creator_pct, top10, flags)
             bs = checks.bundle_sniper(arg); fv = checks.fake_volume(pair); ch = checks.creator_history(report)
-            reasons = []
+            reasons = []; missing = []
             if flags.get("mint_authority_live"): reasons.append("mint authority LIVE")
             if flags.get("freeze_authority_live"): reasons.append("freeze authority LIVE")
             if creator_pct is not None and creator_pct > 5: reasons.append(f"creator/insider {creator_pct}%")
             if top10 is not None and top10 > 40: reasons.append(f"top-10 concentration {top10}%")
-            if (bs.get("bundle_tx_count") or 0) >= 10: reasons.append(f"bundle txs {bs['bundle_tx_count']}")
+            if bs.get("measured") and (bs.get("bundle_tx_count") or 0) >= 10: reasons.append(f"launch bundle txs {bs['bundle_tx_count']}")
             if fv.get("wash_flags"): reasons.append("wash flags: " + ", ".join(fv["wash_flags"]))
             if ch.get("rugged"): reasons.append("flagged rugged")
-            stamp = "✅ PASSES CHECKS" if verdict == "VERIFIED" and not reasons else "⛔ FAILS CHECKS"
-            send(chat_id, f"🛰️ <a href=\"https://agent76.agent76ai.workers.dev\">Agent 76 check</a>\n{arg}\n{stamp}\n{((pair or {}).get("baseToken") or {}).get("name","?")} (${((pair or {}).get("baseToken") or {}).get("symbol","?")})\nMarket cap: ${(pair or {}).get('marketCap') or 0:,.0f}\nLiquidity: ${fv.get('liquidity_usd') or 0:,.0f}\nPrice: ${(pair or {}).get('priceUsd') or '?'}\nCreator/insider: {creator_pct}%\nTop-10: {top10}%\nBundle txs: {bs.get('bundle_tx_count')} | Sniper txs: {bs.get('sniper_tx_count')}\nWhy: {'; '.join(reasons) if reasons else 'no red flags found in checked data'}\nNot a guarantee. Not financial advice. DYOR.", parse_mode="HTML")
+            if creator_pct is None: missing.append("creator/insider %")
+            if top10 is None: missing.append("top-10 concentration")
+            if flags.get("mint_authority_live") is None: missing.append("mint authority")
+            if not bs.get("measured"): missing.append("launch bundle/sniper window")
+            if not pair: missing.append("DexScreener pair for this mint")
+            if reasons or verdict == "REJECTED": stamp = "⛔ FAILS CHECKS"
+            elif verdict == "VERIFIED" and not missing: stamp = "✅ PASSES CHECKS"
+            else: stamp = "⚠️ INCOMPLETE CHECK — no red flags in measured data"
+            bt = (pair or {}).get("baseToken") or {}
+            meta = (report or {}).get("tokenMeta") or {}
+            name = bt.get("name") or meta.get("name") or "unknown"
+            symbol = bt.get("symbol") or meta.get("symbol") or "?"
+            mcap = (pair or {}).get("marketCap") or (pair or {}).get("fdv")
+            liq = fv.get("liquidity_usd")
+            def money(v): return f"${v:,.0f}" if isinstance(v,(int,float)) else "unknown"
+            def pct(v): return f"{v}%" if v is not None else "unknown"
+            bundle_line = (f"Bundle txs: {bs.get('bundle_tx_count')} | Sniper txs: {bs.get('sniper_tx_count')}"
+                           if bs.get("measured") else "Bundle/sniper: not measured (established token)")
+            why = "; ".join(reasons) if reasons else "no red flags found in measured data"
+            if missing and not reasons: why += " | not measured: " + ", ".join(missing)
+            risks = ch.get("risks") or []
+            risk_line = ("\nRugCheck risks: " + "; ".join(risks)) if risks else ""
+            send(chat_id, f"🛰️ <a href=\"https://agent76.agent76ai.workers.dev\">Agent 76 check</a>\n{arg}\n{stamp}\n{name} (${symbol})\nMarket cap: {money(mcap)}\nLiquidity: {money(liq)}\nPrice: ${(pair or {}).get('priceUsd') or 'unknown'}\nCreator/insider: {pct(creator_pct)}\nTop-10: {pct(top10)}\n{bundle_line}\nWhy: {why}{risk_line}\nNot a guarantee. Not financial advice. DYOR.", parse_mode="HTML")
         except Exception as e: send(chat_id, f"Check failed: {e}")
     elif not admin:
         send(chat_id, "Admins only.")
