@@ -83,9 +83,23 @@ def handle(update):
         send(chat_id, "Invite leaderboard\n" + "\n".join(f"{u}: {s}" for u, s in top) or "No invites tracked yet.")
     elif cmd == "/check" and arg:
         try:
-            import checks
-            r = checks.bundle_sniper(arg)
-            send(chat_id, f"🛰️ Agent 76 check {arg[:8]}…\nBundle txs: {r.get('bundle_tx_count')}\nSniper txs: {r.get('sniper_tx_count')}\nChecked: {r.get('checked_txs')} txs\nFull report: agent76.agent76ai.workers.dev")
+            import checks, agent76_monitor as mon
+            pairs = mon.fetch_dexscreener_pairs(arg); pair = mon.best_pair(pairs)
+            report = mon.fetch_rugcheck_report(arg)
+            creator_pct, top10 = mon.holder_concentration(report)
+            flags = mon.authority_flags(report)
+            verdict = mon.verdict(creator_pct, top10, flags)
+            bs = checks.bundle_sniper(arg); fv = checks.fake_volume(pair); ch = checks.creator_history(report)
+            reasons = []
+            if flags.get("mint_authority_live"): reasons.append("mint authority LIVE")
+            if flags.get("freeze_authority_live"): reasons.append("freeze authority LIVE")
+            if creator_pct is not None and creator_pct > 5: reasons.append(f"creator/insider {creator_pct}%")
+            if top10 is not None and top10 > 40: reasons.append(f"top-10 concentration {top10}%")
+            if (bs.get("bundle_tx_count") or 0) >= 10: reasons.append(f"bundle txs {bs['bundle_tx_count']}")
+            if fv.get("wash_flags"): reasons.append("wash flags: " + ", ".join(fv["wash_flags"]))
+            if ch.get("rugged"): reasons.append("flagged rugged")
+            stamp = "✅ PASSES CHECKS" if verdict == "VERIFIED" and not reasons else "⛔ FAILS CHECKS"
+            send(chat_id, f"🛰️ Agent 76 check\n{arg}\n{stamp}\nCreator/insider: {creator_pct}%\nTop-10: {top10}%\nBundle txs: {bs.get('bundle_tx_count')} | Sniper txs: {bs.get('sniper_tx_count')}\nWhy: {'; '.join(reasons) if reasons else 'no red flags found in checked data'}\nNot a guarantee. Not financial advice. DYOR.")
         except Exception as e: send(chat_id, f"Check failed: {e}")
     elif not admin:
         send(chat_id, "Admins only.")
