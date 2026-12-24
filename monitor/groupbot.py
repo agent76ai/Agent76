@@ -242,6 +242,8 @@ def handle(update):
         send(chat_id, "Invite leaderboard\n" + "\n".join(f"{u}: {s}" for u, s in top) or "No invites tracked yet.")
     elif cmd == "/check" and not arg:
         state["pending"][(chat_id, uid)] = "/check"; send(chat_id, "Input contract address:")
+    elif cmd == "/check" and arg and arg.startswith("0x") and len(arg) == 42:
+        import evm; send(chat_id, evm.check(arg), parse_mode="HTML", link_preview_options={"is_disabled": True})
     elif cmd == "/check" and arg:
         try:
             import checks, agent76_monitor as mon
