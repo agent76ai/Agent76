@@ -267,6 +267,10 @@ def check(contract):
             reasons = [r for r in reasons if not r.startswith("top-10")]
     except (TypeError, ValueError): pass
     if top10 is None: missing.append("holder concentration")
+    # Established token (>1y pair): concentration alone is not a fail.
+    age_days = (time.time() - pair["pairCreatedAt"] / 1000) / 86400 if pair.get("pairCreatedAt") else 0
+    if age_days > 365:
+        reasons = [r for r in reasons if not r.startswith("top-10")]
     if reasons: stamp = "⛔ FAILS CHECKS"
     elif not missing: stamp = "✅ PASSES CHECKS (EVM — bundle/sniper window not measured)"
     else: stamp = "⚠️ INCOMPLETE CHECK — no red flags in measured data"
