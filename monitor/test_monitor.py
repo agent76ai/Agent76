@@ -85,10 +85,11 @@ class TestFlagsAndVerdict(unittest.TestCase):
 
 class TestFetchersMocked(unittest.TestCase):
     def test_fetchers_parse_and_fail_soft(self):
-        with patch.object(mon, "fetch_json",
-                          return_value={"pairs": PAIRS}) as mock:
+        with patch.object(mon, "fetch_json", return_value=PAIRS):
             self.assertEqual(mon.fetch_dexscreener_pairs("MintX"), PAIRS)
-            mock.assert_called_once()
+        with patch.object(mon, "fetch_json",
+                          side_effect=[None, {"pairs": PAIRS}]):
+            self.assertEqual(mon.fetch_dexscreener_pairs("MintX"), PAIRS)
         with patch.object(mon, "fetch_json", return_value=None):
             self.assertEqual(mon.fetch_dexscreener_pairs("MintX"), [])
             self.assertEqual(mon.fetch_rugcheck_report("MintX"), {})
