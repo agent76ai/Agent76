@@ -61,7 +61,7 @@ def detect_chain(contract):
     for chain, net in [("bsc", "bsc"), ("base", "base"), ("ethereum", "eth")]:
         try:
             d = mon.fetch_json(f"https://api.geckoterminal.com/api/v2/networks/{net}"
-                               f"/tokens/multi/{contract}")
+                               f"/tokens/multi/{contract}", timeout=8, retries=1)
             for item in (d or {}).get("data") or []:
                 a = item.get("attributes") or {}
                 if (a.get("address") or "").lower() != contract.lower(): continue
@@ -219,7 +219,8 @@ def check(contract):
     gp = {}
     try:
         d = mon.fetch_json(f"https://api.gopluslabs.io/api/v1/token_security/"
-                           f"{CHAIN_IDS[chain]}?contract_addresses={contract.lower()}")
+                           f"{CHAIN_IDS[chain]}?contract_addresses={contract.lower()}",
+                           timeout=8, retries=1)
         gp = (d.get("result") or {}).get(contract.lower()) or {}
     except Exception:
         gp = {}
