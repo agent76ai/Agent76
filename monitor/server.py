@@ -67,10 +67,10 @@ class H(BaseHTTPRequestHandler):
                 "Cache-Control": "public, max-age=60"})
             return
         if self.path.startswith("/stats.json"):
-            import hourly_stats, time
+            import daily_stats, time
             now = time.time()
             if now - _stats_cache.get("at", 0) > 60:
-                try: rows = hourly_stats.public_stats()
+                try: rows = daily_stats.public_stats()
                 except Exception: rows = {"live": False, "message": "Stats unavailable"}
                 _stats_cache.update(at=now, rows=rows)
             self._json(200, _stats_cache["rows"], {
@@ -78,10 +78,10 @@ class H(BaseHTTPRequestHandler):
                 "Cache-Control": "public, max-age=60"})
             return
         if self.path.startswith("/state/status"):
-            import groupbot, hourly_stats
+            import groupbot, daily_stats
             body=json.dumps({**groupbot.storage_status(),
-                "hourly_stats": {"enabled": hourly_stats.active(),
-                                 "contract_set": bool(hourly_stats.config()["contract"])}}).encode()
+                "daily_stats": {"enabled": daily_stats.active(), "interval_seconds": daily_stats.INTERVAL,
+                                 "contract_set": bool(daily_stats.config()["contract"])}}).encode()
             self.send_response(200); self.send_header("Content-Type","application/json")
             self.send_header("Content-Length",str(len(body))); self.end_headers(); self.wfile.write(body); return
         if self.path.startswith("/evmcheck"):
@@ -177,6 +177,6 @@ def _buybot_loop():
 if __name__ == "__main__":
     _sweep_loop()
     _buybot_loop()
-    import threading, hourly_stats
-    threading.Thread(target=hourly_stats.loop, daemon=True).start()
+    import threading, daily_stats
+    threading.Thread(target=daily_stats.loop, daemon=True).start()
     HTTPServer(("0.0.0.0", int(os.environ.get("PORT", "10000"))), H).serve_forever()
