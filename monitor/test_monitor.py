@@ -291,5 +291,15 @@ class TestHourlyStats(unittest.TestCase):
                          api_send=lambda c, p, cap: calls.append((c, p[:4], cap)) or True)
         self.assertTrue(ok); self.assertEqual(calls[0][0], -1005954004112)
 
+    def test_public_stats_disabled_and_live(self):
+        import hourly_stats as h, server
+        self.assertEqual(h.public_stats({}),
+                         {"live": False, "message": "Stats go live at launch"})
+        env = {"AGENT76_TOKEN_CONTRACT": "Mint123", "HOURLY_STATS_ENABLED": "1"}
+        out = h.public_stats(env, fetch=lambda c: h.EXAMPLE)
+        self.assertTrue(out["live"]); self.assertEqual(out["buys"], 142)
+        self.assertEqual(out["holders"], 312); self.assertNotIn("prices", out)
+        self.assertFalse("/stats.json".startswith(server.PROTECTED))
+
 if __name__ == "__main__":
     unittest.main()
