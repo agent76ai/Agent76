@@ -1,7 +1,10 @@
-"""Premium/trending/button-ad payments: SOL direct to vault, auto-verified on-chain.
-Unique lamport amount per invoice = fingerprint. No custody, no processor."""
+"""Premium/trending/button-ad payments: split at source 70% hot (50 ops+20 bounty) / 30% vault reserve.
+Both exact legs verified on-chain before activation. Unique lamport total = fingerprint."""
 import os, time, random
 VAULT = "GQ43FNMZkGmYSW9HmEu2aMHa9VRyMRPJuw3nWHfcUV7T"
+HOT = "EqN9UHL6YPpcUhMkUebkgV5s7kCwNh3ic5S9SddEbQpL"
+SPLIT = {"hot_pct": 70, "ops_pct": 50, "bounty_pct": 20, "vault_pct": 30}
+BOUNTY = {"daily_cap_sol": 0.05, "per_day": 1, "start_after_revenue_hours": 24}
 PRICES = {  # product: (lamports, duration_seconds, label)
     "premium":  (100_000_000, 30*86400, "Premium (30 days)"),
     "trending": (250_000_000, 86400,    "Trending slot (24h)"),
@@ -14,19 +17,21 @@ def make_invoice(state, chat_id, product, detail=""):
     for _ in range(100):
         amt = base + random.randint(1, 9999)
         if amt not in open_amounts: break
+    hot = amt * 70 // 100
     inv = {"id": f"{int(time.time())}-{random.randint(1000,9999)}", "chat_id": chat_id,
            "product": product, "detail": detail, "lamports": amt, "duration": dur,
+           "hot_lamports": hot, "vault_lamports": amt - hot, "split": dict(SPLIT),
+           "hot_tx": None, "vault_tx": None,
            "status": "open", "created": time.time(), "expires": time.time() + INVOICE_TTL,
            "tx": None}
     state.setdefault("invoices", []).append(inv)
     return inv
 def invoice_text(inv):
-    sol = inv["lamports"] / 1e9
-    return (f"🧾 {PRICES[inv['product']][2]} — send EXACTLY {sol:.9f} SOL\n"
-            f"To vault:\n{VAULT}\n"
-            f"Exact amount is how we match your payment — wrong amount won't activate. "
-            f"Don't send from an exchange (amount changes). Invoice expires in 30 min. "
-            f"Activation is automatic once finalized on-chain.")
+    return (f"🧾 {PRICES[inv['product']][2]} — split payment, send BOTH exact amounts:\n"
+            f"1) {inv['hot_lamports']/1e9:.9f} SOL (70% ops/bounty) to hot wallet:\n{HOT}\n"
+            f"2) {inv['vault_lamports']/1e9:.9f} SOL (30% reserve) to vault:\n{VAULT}\n"
+            f"Both legs must verify on-chain before activation — wrong/missing leg won't activate. "
+            f"Don't send from an exchange (amount changes). Invoice expires in 30 min.")
 def _rpc(method, params):
     import wallet
     return wallet.rpc(method, params)
@@ -38,31 +43,30 @@ def poll(state, g, send, save):
         if now > i["expires"]: i["status"] = "expired"
     open_invs = [i for i in open_invs if i["status"] == "open"]
     if not open_invs: return activated
-    try:
-        sigs = _rpc("getSignaturesForAddress", [VAULT, {"limit": 50}])
-    except Exception:
-        return activated
-    seen = {i.get("tx") for i in state.get("invoices", []) if i.get("tx")}
-    for s in sigs or []:
-        if s.get("err") or s["signature"] in seen: continue
-        if (s.get("blockTime") or 0) < min(i["created"] for i in open_invs) - 120: continue
-        try:
-            tx = _rpc("getTransaction", [s["signature"],
-                {"maxSupportedTransactionVersion": 1, "commitment": "finalized"}])
-        except Exception:
-            continue
-        if not tx: continue
-        keys = [k if isinstance(k, str) else k.get("pubkey")
-                for k in tx["transaction"]["message"]["accountKeys"]]
-        if VAULT not in keys: continue
-        idx = keys.index(VAULT)
-        delta = tx["meta"]["postBalances"][idx] - tx["meta"]["preBalances"][idx]
-        for inv in list(open_invs):
-            if delta == inv["lamports"] and not inv.get("chain"):
-                activate(state, g, send, inv, s["signature"],
-                         f"https://solscan.io/tx/{s['signature']}")
-                activated.append(inv); open_invs.remove(inv)
-                break
+    seen = {t for i in state.get("invoices", []) for t in (i.get("tx"), i.get("hot_tx"), i.get("vault_tx")) if t}
+    for addr, leg, field in ((HOT, "hot_tx", "hot_lamports"), (VAULT, "vault_tx", "vault_lamports")):
+        try: sigs = _rpc("getSignaturesForAddress", [addr, {"limit": 50}])
+        except Exception: continue
+        for sg in sigs or []:
+            if sg.get("err") or sg["signature"] in seen: continue
+            if (sg.get("blockTime") or 0) < min(i["created"] for i in open_invs) - 120: continue
+            try: tx = _rpc("getTransaction", [sg["signature"], {"maxSupportedTransactionVersion": 1, "commitment": "finalized"}])
+            except Exception: continue
+            if not tx: continue
+            keys = [k if isinstance(k, str) else k.get("pubkey") for k in tx["transaction"]["message"]["accountKeys"]]
+            if addr not in keys: continue
+            idx = keys.index(addr)
+            delta = tx["meta"]["postBalances"][idx] - tx["meta"]["preBalances"][idx]
+            for inv in open_invs:
+                # legacy invoices (pre-split): full amount to vault activates
+                want = inv.get(field, inv["lamports"] if leg == "vault_tx" else None)
+                if want is not None and delta == want and not inv.get(leg) and not inv.get("chain"):
+                    inv[leg] = sg["signature"]; seen.add(sg["signature"]); break
+    for inv in list(open_invs):
+        both = (inv.get("hot_tx") and inv.get("vault_tx")) or (not inv.get("hot_lamports") and inv.get("vault_tx"))
+        if both:
+            activate(state, g, send, inv, inv.get("vault_tx"), f"https://solscan.io/tx/{inv.get('vault_tx')}")
+            activated.append(inv)
     if activated: save(force=True)
     return activated
 def activate(state, g, send, inv, tx, tx_url):
