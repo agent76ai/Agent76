@@ -108,3 +108,12 @@ EXAMPLE = {"buys": 142, "sells": 87, "buy_usd": 18420, "sell_usd": 9310,
            "volume": 27730, "mcap": 86400, "change": 12.4, "holders": 312,
            "liquidity": 24900, "source": "example",
            "prices": [10, 10.4, 10.2, 11, 11.3, 12, 11.7, 13, 12.6]}
+def public_stats(env=None, fetch=None):
+    """Website live stats: disabled pre-launch, never guessed numbers."""
+    if not active(env):
+        return {"live": False, "message": "Stats go live at launch"}
+    s = (fetch or fetch_stats)(config(env)["contract"])
+    keys = ("buys", "sells", "buy_usd", "sell_usd", "volume", "mcap",
+            "change", "holders", "liquidity", "source")
+    return {"live": True, "window": "past hour",
+            **{k: s.get(k) for k in keys}}
