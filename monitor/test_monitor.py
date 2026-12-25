@@ -318,3 +318,58 @@ class TestPaymentSplit(unittest.TestCase):
         import evm
         inv={"product":"premium","chain":"ethereum","hot_wei":70,"vault_wei":30}
         txt=evm.invoice_text(inv); self.assertIn(evm.HOT,txt); self.assertIn(evm.VAULT,txt)
+
+class TestAutoBurn(unittest.TestCase):
+    def _state(self, now, mcap=60000):
+        import auto_burn as ab
+        st = ab._default_state()
+        st["samples"] = [[now-3600+i*300, mcap] for i in range(12)]
+        return st
+    def test_disabled_prelaunch_and_kill(self):
+        import auto_burn as ab
+        self.assertFalse(ab.active({}))
+        self.assertFalse(ab.active({"AGENT76_TOKEN_CONTRACT":"Mint","BURN_WALLET_KILL":"1"}))
+        self.assertTrue(ab.active({"AGENT76_TOKEN_CONTRACT":"Mint"}))
+        self.assertFalse(ab.check_once(env={}, state=ab._default_state())["active"])
+    def test_sustained_requires_full_hour_all_samples(self):
+        import auto_burn as ab
+        now=100000
+        self.assertTrue(ab.sustained(self._state(now)["samples"],50000,now))
+        wick=self._state(now); wick["samples"][5][1]=40000
+        self.assertFalse(ab.sustained(wick["samples"],50000,now))
+        short=[[now-600,90000],[now,90000]]
+        self.assertFalse(ab.sustained(short,50000,now))
+    def test_burn_once_double_guard_and_ledger(self):
+        import auto_burn as ab, wallet
+        now=200000; st=self._state(now); sent=[]; posted=[]
+        orig=wallet.burn_keypair
+        # monkeypatch identity check by stubbing wallet.burn_keypair to expected pub via fake
+        class FakeKP:
+            def pubkey(self): return ab.BURN_WALLET
+        wallet.burn_keypair=lambda: FakeKP()
+        try:
+            out=ab.check_once(env={"AGENT76_TOKEN_CONTRACT":"Mint"},now=now,mcap=60000,state=st,
+                burn_fn=lambda m,a,d: sent.append((m,a,d)) or {"signature":"Sig123456789"},
+                token_info=lambda c:(6,20_000_000*10**6,10_000_000),
+                confirm=lambda s: True, send_tg=lambda c,t: posted.append(t) or True,
+                post_x=lambda t: posted.append(t), save=lambda s: None)
+        finally: wallet.burn_keypair=orig
+        self.assertEqual(out["burned"],1000000); self.assertEqual(len(sent),1)
+        self.assertEqual(sent[0][1],1000000*10**6)
+        led=ab.public_ledger(st,{"AGENT76_TOKEN_CONTRACT":"Mint"})
+        self.assertEqual(led["burned_total"],1000000); self.assertEqual(led["remaining"],999000000)
+        self.assertTrue(st["burns"][0]["posted_telegram"]); self.assertTrue(st["burns"][0]["posted_x"])
+        self.assertNotIn("http", ab.burn_text(st["burns"][0]))
+        # second check same hour: min-between / next milestone not sustained at 100k
+        out2=ab.check_once(env={"AGENT76_TOKEN_CONTRACT":"Mint"},now=now+300,mcap=60000,state=st,
+            burn_fn=lambda *a: sent.append(a), token_info=lambda c:(6,10**15,10**7),
+            confirm=lambda s: True, send_tg=lambda c,t: True, post_x=lambda t: None, save=lambda s: None)
+        self.assertEqual(len(sent),1)
+    def test_pending_unknown_never_reburns(self):
+        import auto_burn as ab
+        now=300000; st=self._state(now,200000)
+        st["milestones"]["50000"]={"status":"unknown"}
+        out=ab.check_once(env={"AGENT76_TOKEN_CONTRACT":"Mint"},now=now,mcap=200000,state=st,
+            burn_fn=lambda *a: (_ for _ in ()).throw(AssertionError("must not burn")),
+            save=lambda s: None)
+        self.assertIn("double-burn guard",out["reason"])
