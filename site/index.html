@@ -159,6 +159,22 @@ fetch("https://agent76-monitor.onrender.com/trending.json").then(r=>r.json()).th
   });
 }).catch(function(){});
 </script></section>
+<section class="block" id="stats"><h2>📊 LIVE STATS</h2>
+<div id="stats-body"><p>Stats go live at launch.</p></div>
+<p style="font-size:12px">Past-hour buys, sells, volume, market cap, liquidity and holders from the exact contract. Hourly chart posts to Telegram. Not financial advice. DYOR.</p>
+<script>
+function loadStats(){fetch("https://agent76-monitor.onrender.com/stats.json").then(r=>r.json()).then(d=>{
+  var el=document.getElementById("stats-body"); el.innerHTML="";
+  var p=document.createElement("p");
+  if(!d||!d.live){p.textContent=(d&&d.message)||"Stats go live at launch.";el.appendChild(p);return;}
+  function fmt(v,m){return v==null?"n/a":(m?"$":"")+Number(v).toLocaleString();}
+  p.textContent="🟢 Buys "+fmt(d.buys)+" • 🔴 Sells "+fmt(d.sells)+" • Volume "+fmt(d.volume,1)+
+    " • MCap "+fmt(d.mcap,1)+(d.change==null?"":" ("+(d.change>=0?"+":"")+Number(d.change).toFixed(1)+"%)")+
+    " • Liquidity "+fmt(d.liquidity,1)+" • Holders "+fmt(d.holders)+" • Source: "+(d.source||"DexScreener");
+  el.appendChild(p);
+}).catch(function(){});}
+loadStats(); setInterval(loadStats,60000);
+</script></section>
 <section id="burns"><h2>🔥 Burn Ledger</h2>
 <p>Every Burn Protocol burn posts here as it happens: amount burned, market cap at burn, transaction, and remaining supply after the burn.</p>
 <div id="burn-summary">Pre-launch — no token, no burns yet. Total supply at launch: 1,000,000,000. Burned: 0. Remaining: 1,000,000,000.</div>
