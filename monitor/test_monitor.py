@@ -120,5 +120,48 @@ class TestReport(unittest.TestCase):
         self.assertEqual(mon.main([]), 0)
 
 
+class TestLogoAds(unittest.TestCase):
+    def test_link_and_name_validation(self):
+        import ads
+        self.assertEqual(ads.valid_link("https://t.me/johnscrypto"), "https://t.me/johnscrypto")
+        self.assertTrue(ads.valid_link("https://example.com/x"))
+        for bad in ("http://example.com", "javascript:alert(1)", "t.me/john", "https://t.me/+invite"):
+            self.assertIsNone(ads.valid_link(bad), bad)
+        self.assertIsNone(ads.valid_name("x")); self.assertEqual(ads.valid_name(" John's  House "), "John's House")
+    def test_logo_limits(self):
+        import ads
+        self.assertEqual(ads.pick_logo([{"file_id":"a","file_size":1000,"width":512,"height":512}])[0], "a")
+        self.assertIsNone(ads.pick_logo([{"file_id":"a","file_size":6*1024*1024,"width":512,"height":512}])[0])
+        self.assertIsNone(ads.pick_logo([{"file_id":"a","file_size":1000,"width":50,"height":512}])[0])
+        self.assertIsNone(ads.pick_logo([])[0])
+    def test_pending_not_live_until_approved_and_expiry(self):
+        import ads, time
+        slot = ads.new_slot("ad", "", time.time()+3600, "inv1")
+        self.assertIsNone(ads.submit(slot, "logo1", "John's Crypto House", "https://t.me/johnscrypto"))
+        self.assertEqual(slot["status"], "pending_approval"); self.assertFalse(ads.live(slot))
+        slot["approved"] = True; self.assertTrue(ads.live(slot))
+        self.assertFalse(ads.live(slot, now=slot["until"]+1))
+        self.assertIn("Sponsored", ads.caption(slot))
+        self.assertEqual(ads.button(slot)["inline_keyboard"][0][0]["url"], "https://t.me/johnscrypto")
+    def test_show_skips_premium_and_unapproved(self):
+        import ads, time
+        slot = ads.new_slot("trending", "", time.time()+3600, "inv2")
+        ads.submit(slot, "logo2", "House", "https://t.me/house")
+        calls = []
+        self.assertFalse(ads.show(lambda m,p: calls.append((m,p)), 1, {"ads":[slot]}))
+        slot["approved"] = True
+        self.assertFalse(ads.show(lambda m,p: calls.append((m,p)), 1, {"ads":[slot],"premium":True}))
+        self.assertTrue(ads.show(lambda m,p: calls.append((m,p)), 1, {"ads":[slot]}))
+        self.assertEqual(calls[0][0], "sendPhoto"); self.assertEqual(calls[0][1]["photo"], "logo2")
+    def test_payment_activation_creates_awaiting_slot(self):
+        import payments, time
+        grp = {"ads": [], "premium": False}
+        state = {"groups": {}, "invoices": []}
+        sent = []
+        inv = {"id":"inv3","chat_id":1,"product":"ad","detail":"x","duration":86400,"status":"open"}
+        payments.activate(state, lambda cid: grp, lambda cid,txt: sent.append(txt), inv, "tx", "url")
+        self.assertEqual(grp["ads"][0]["status"], "awaiting_logo")
+        self.assertIn("/adlogo", sent[0])
+
 if __name__ == "__main__":
     unittest.main()
