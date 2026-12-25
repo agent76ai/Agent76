@@ -163,5 +163,50 @@ class TestLogoAds(unittest.TestCase):
         self.assertEqual(grp["ads"][0]["status"], "awaiting_logo")
         self.assertIn("/adlogo", sent[0])
 
+class TestBuyAlertDedupe(unittest.TestCase):
+    def _tx(self):
+        return {"meta": {"err": None, "preBalances": [2000000000],
+                         "postBalances": [1000000000],
+                         "preTokenBalances": [],
+                         "postTokenBalances": [{"mint": "MintX", "owner": "Buyer1",
+                                                "uiTokenAmount": {"uiAmount": 100000}}]},
+                "transaction": {"message": {"accountKeys": [
+                    {"pubkey": "Buyer1", "signer": True}]}}}
+    def test_same_mint_multiple_groups_one_signatures_call(self):
+        import buyalerts
+        calls, sent = [], []
+        def rpc(method, params):
+            calls.append(method)
+            if method == "getSignaturesForAddress":
+                return [{"signature": "sig2"}, {"signature": "sig1"}]
+            return self._tx()
+        pair = {"priceUsd": "0.001", "marketCap": 50000,
+                "liquidity": {"usd": 9000}, "baseToken": {"symbol": "TOK"}}
+        state = {"groups": {
+            "111": {"tokens": ["MintX"], "last_sigs": {"MintX": "sig1"},
+                    "socials": {"X": "https://x.com/a"}},
+            "222": {"tokens": ["MintX"], "last_sigs": {"MintX": "sig1"},
+                    "buy_min_usd": 1000},  # $100 buy below min: no alert
+            "333": {"token": "MintX", "last_sigs": {"MintX": "sig1"}}}}
+        with patch.object(buyalerts.wallet, "rpc", side_effect=rpc), \
+             patch.object(buyalerts, "market", return_value=(pair, set())):
+            n = buyalerts.poll_once(state, lambda m, p: sent.append((m, p)) or {"ok": True})
+        self.assertEqual(calls.count("getSignaturesForAddress"), 1)
+        self.assertEqual(calls.count("getTransaction"), 1)
+        self.assertEqual(n, 2)
+        self.assertEqual(sorted(p["chat_id"] for _, p in sent), [111, 333])
+        self.assertIn("x.com/a", sent[0][1]["text"])
+        for g in state["groups"].values():
+            self.assertEqual(g["last_sigs"]["MintX"], "sig2")
+    def test_first_poll_sets_last_sig_no_alert(self):
+        import buyalerts
+        state = {"groups": {"111": {"tokens": ["MintX"]},
+                            "222": {"tokens": ["MintX"]}}}
+        with patch.object(buyalerts.wallet, "rpc",
+                          return_value=[{"signature": "sig9"}]) as rpc:
+            n = buyalerts.poll_once(state, lambda m, p: {"ok": True})
+        self.assertEqual((n, rpc.call_count), (0, 1))
+        self.assertEqual(state["groups"]["222"]["last_sigs"]["MintX"], "sig9")
+
 if __name__ == "__main__":
     unittest.main()
