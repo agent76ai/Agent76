@@ -224,5 +224,47 @@ class TestEndpointSecret(unittest.TestCase):
         for p in ("/tg/webhook", "/state/status", "/"):
             self.assertFalse(p.startswith(server.PROTECTED), p)
 
+class TestTrendingDistribution(unittest.TestCase):
+    def _slot(self, product="trending", approved=True, until=None):
+        import ads, time
+        slot = ads.new_slot(product, "", until or time.time()+3600, "invT")
+        ads.submit(slot, "logoT", "John's Crypto House", "https://t.me/johnscrypto")
+        slot["approved"] = approved
+        if approved: slot["status"] = "live"
+        return slot
+    def test_channel_post_once_sponsored_with_expiry(self):
+        import ads
+        slot = self._slot(); calls = []
+        api = lambda m, p: calls.append((m, p)) or {"ok": True, "result": {"message_id": 99}}
+        self.assertTrue(ads.announce_trending(api, slot))
+        self.assertFalse(ads.announce_trending(api, slot))  # once only
+        self.assertEqual(len(calls), 1)
+        m, p = calls[0]
+        self.assertEqual((m, p["chat_id"], p["photo"]), ("sendPhoto", -1005954004112, "logoT"))
+        self.assertIn("Sponsored", p["caption"]); self.assertIn("Trending until", p["caption"])
+        self.assertIn("not an endorsement", p["caption"])
+        self.assertEqual(slot["channel_message_id"], 99)
+    def test_no_channel_post_unapproved_expired_or_button_ad(self):
+        import ads, time
+        calls = []; api = lambda m, p: calls.append((m, p)) or {"ok": True}
+        self.assertFalse(ads.announce_trending(api, self._slot(approved=False)))
+        self.assertFalse(ads.announce_trending(api, self._slot(until=time.time()-10)))
+        self.assertFalse(ads.announce_trending(api, self._slot(product="ad")))
+        self.assertEqual(calls, [])
+    def test_trending_public_live_only_web_safe(self):
+        import ads, time
+        groups = {"1": {"ads": [self._slot(), self._slot(product="ad"),
+                                self._slot(approved=False),
+                                self._slot(until=time.time()-5)]}}
+        rows = ads.trending_public(groups)
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["name"], "John's Crypto House")
+        self.assertTrue(rows[0]["sponsored"])
+        self.assertNotIn("logo_file_id", rows[0])
+        self.assertEqual(ads.trending_public({}), [])
+    def test_trending_endpoint_public_not_protected(self):
+        import server
+        self.assertFalse("/trending.json".startswith(server.PROTECTED))
+
 if __name__ == "__main__":
     unittest.main()
