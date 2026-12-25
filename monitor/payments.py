@@ -73,13 +73,17 @@ def activate(state, g, send, inv, tx, tx_url):
         grp["premium"] = True
         grp["premium_until"] = (grp["premium_until"] + inv["duration"]
             if grp.get("premium_until", 0) > now else until)
-    elif inv["product"] == "trending":
-        grp["trending"] = True; grp["trending_until"] = until
-    elif inv["product"] == "ad":
-        grp["ads"].append({"text": inv.get("detail", ""), "until": until})
+    elif inv["product"] in ("trending", "ad"):
+        if inv["product"] == "trending":
+            grp["trending"] = True; grp["trending_until"] = until
+        import ads as _ads
+        grp["ads"].append(_ads.new_slot(inv["product"], inv.get("detail", ""), until, inv.get("id")))
+    extra = ("\nSubmit your logo ad: send a photo with caption "
+             "/adlogo Your Name | https://t.me/yourchannel — goes live after approval."
+             if inv["product"] in ("trending", "ad") else "")
     send(inv["chat_id"],
          f"✅ Payment verified on-chain. {PRICES[inv['product']][2]} active.\n"
-         f"Tx: {tx_url}\nAgent 76. No hype. Just checks.")
+         f"Tx: {tx_url}{extra}\nAgent 76. No hype. Just checks.")
 def expire(state, send):
     now = time.time()
     for chat_id, grp in list(state["groups"].items()):
