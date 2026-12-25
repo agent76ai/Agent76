@@ -66,8 +66,10 @@ class H(BaseHTTPRequestHandler):
                 "Cache-Control": "public, max-age=60"})
             return
         if self.path.startswith("/state/status"):
-            import groupbot
-            body=json.dumps(groupbot.storage_status()).encode()
+            import groupbot, hourly_stats
+            body=json.dumps({**groupbot.storage_status(),
+                "hourly_stats": {"enabled": hourly_stats.active(),
+                                 "contract_set": bool(hourly_stats.config()["contract"])}}).encode()
             self.send_response(200); self.send_header("Content-Type","application/json")
             self.send_header("Content-Length",str(len(body))); self.end_headers(); self.wfile.write(body); return
         if self.path.startswith("/evmcheck"):
@@ -163,4 +165,6 @@ def _buybot_loop():
 if __name__ == "__main__":
     _sweep_loop()
     _buybot_loop()
+    import threading, hourly_stats
+    threading.Thread(target=hourly_stats.loop, daemon=True).start()
     HTTPServer(("0.0.0.0", int(os.environ.get("PORT", "10000"))), H).serve_forever()
