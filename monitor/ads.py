@@ -58,3 +58,29 @@ def show(api, chat_id, grp, now=None):
     api("sendPhoto", {"chat_id": chat_id, "photo": slot["logo_file_id"],
                       "caption": caption(slot), "reply_markup": button(slot)})
     return True
+CHANNEL_ID = -1005954004112
+def trending_public(groups, now=None):
+    """Live approved trending slots, web-safe fields only (no logo file_id)."""
+    out = []
+    for grp in (groups or {}).values():
+        for a in live_ads(grp, now):
+            if a.get("product") == "trending" and a.get("name") and a.get("link"):
+                out.append({"name": a["name"], "link": a["link"],
+                            "until": int(a["until"]), "sponsored": True})
+    return sorted(out, key=lambda x: x["until"])
+def announce_trending(api, slot, now=None):
+    """Post approved trending slot to channel once. Returns True if posted."""
+    if slot.get("product") != "trending" or slot.get("channel_posted") or not live(slot, now):
+        return False
+    import datetime
+    exp = datetime.datetime.fromtimestamp(slot["until"], datetime.timezone.utc)
+    cap = (f"🔥 TRENDING — Sponsored\n{slot['name']}\n{slot['link']}\n"
+           f"Trending until {exp:%Y-%m-%d %H:%M UTC}. Sponsored placement, "
+           "approved by Agent 76 — not an endorsement. DYOR.")
+    r = api("sendPhoto", {"chat_id": CHANNEL_ID, "photo": slot["logo_file_id"],
+                          "caption": cap, "reply_markup": button(slot)})
+    if isinstance(r, dict) and r.get("ok"):
+        slot["channel_posted"] = True
+        slot["channel_message_id"] = (r.get("result") or {}).get("message_id")
+        return True
+    return False
