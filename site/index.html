@@ -159,14 +159,28 @@ fetch("https://agent76-monitor.onrender.com/trending.json").then(r=>r.json()).th
   });
 }).catch(function(){});
 </script></section>
-<section class="block" id="stats"><h2>📊 LIVE STATS</h2>
-<div id="stats-body"><p>Stats go live at launch.</p></div>
-<p style="font-size:12px">Past-hour buys, sells, volume, market cap, liquidity and holders from the exact contract. Hourly chart posts to Telegram. Not financial advice. DYOR.</p>
+<section class="block" id="stats" style="max-width:640px;margin:26px auto;background:linear-gradient(160deg,#0b1020,#101736);color:#e8ecff;border:1px solid #2563eb;border-radius:16px;padding:20px;text-align:center;box-shadow:0 0 24px rgba(37,99,235,.35)"><h2 style="color:#60a5fa">📊 LIVE STATS</h2>
+<div id="stats-body">
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 0;text-align:left">
+<div style="background:#151c38;border:1px solid #1e3a5f;border-radius:12px;padding:10px">🟢 Buys<br><b style="font-size:22px">—</b></div>
+<div style="background:#151c38;border:1px solid #5f1e2e;border-radius:12px;padding:10px">🔴 Sells<br><b style="font-size:22px">—</b></div>
+<div style="background:#151c38;border:1px solid #334155;border-radius:12px;padding:10px">📊 Volume (past 24 hours)<br><b style="font-size:22px">—</b></div>
+<div style="background:#151c38;border:1px solid #334155;border-radius:12px;padding:10px">💰 Market Cap<br><b style="font-size:22px">—</b></div>
+</div>
+<svg viewBox="0 0 400 110" role="img" aria-label="Price chart placeholder" style="width:100%;background:#0d1430;border:1px solid #1e293b;border-radius:12px">
+<defs><linearGradient id="statsGlow" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#22c55e" stop-opacity=".35"/><stop offset="1" stop-color="#22c55e" stop-opacity="0"/></linearGradient></defs>
+<polygon fill="url(#statsGlow)" points="10,85 60,78 110,82 160,60 210,64 260,42 310,48 360,25 390,30 390,100 10,100"/>
+<polyline fill="none" stroke="#4ade80" stroke-width="3" stroke-dasharray="7 6" stroke-linecap="round" points="10,85 60,78 110,82 160,60 210,64 260,42 310,48 360,25 390,30"/>
+<circle cx="390" cy="30" r="5" fill="#4ade80"><animate attributeName="opacity" values="1;.25;1" dur="1.6s" repeatCount="indefinite"/></circle>
+</svg>
+<p style="color:#93c5fd;font-weight:700">Stats go live at launch.</p>
+</div>
+<p style="font-size:12px">Past-24-hour buys, sells, volume, market cap, liquidity and holders from the exact contract. Stats chart posts to Telegram every 24 hours. Not financial advice. DYOR.</p>
 <script>
 function loadStats(){fetch("https://agent76-monitor.onrender.com/stats.json").then(r=>r.json()).then(d=>{
+  if(!d||!d.live){return;}
   var el=document.getElementById("stats-body"); el.innerHTML="";
   var p=document.createElement("p");
-  if(!d||!d.live){p.textContent=(d&&d.message)||"Stats go live at launch.";el.appendChild(p);return;}
   function fmt(v,m){return v==null?"n/a":(m?"$":"")+Number(v).toLocaleString();}
   p.textContent="🟢 Buys "+fmt(d.buys)+" • 🔴 Sells "+fmt(d.sells)+" • Volume "+fmt(d.volume,1)+
     " • MCap "+fmt(d.mcap,1)+(d.change==null?"":" ("+(d.change>=0?"+":"")+Number(d.change).toFixed(1)+"%)")+
@@ -175,22 +189,36 @@ function loadStats(){fetch("https://agent76-monitor.onrender.com/stats.json").th
 }).catch(function(){});}
 loadStats(); setInterval(loadStats,60000);
 </script></section>
-<section id="burns"><h2>🔥 Burn Ledger</h2>
-<p>Every Burn Protocol burn posts here as it happens: amount burned, market cap at burn, transaction, and remaining supply after the burn.</p>
-<div id="burn-summary">Pre-launch — no token, no burns yet. Total supply at launch: 1,000,000,000. Burned: 0. Remaining: 1,000,000,000.</div>
-<table id="burn-table" style="width:100%;border-collapse:collapse;margin-top:12px">
-<thead><tr><th align="left">Date (Central)</th><th align="right">Tokens burned</th><th align="right">Market cap at burn</th><th align="right">Remaining supply</th><th align="left">Transaction</th></tr></thead>
+<section id="burns" style="max-width:640px;margin:26px auto;background:#120b06;color:#ffe8d6;border:1px solid #7c2d12;border-radius:16px;padding:20px;text-align:center">
+<h2 style="color:#fb923c">🔥 BURN LEDGER</h2>
+<div style="font-size:13px;color:#fdba74;letter-spacing:.15em">TOTAL SUPPLY</div>
+<div id="burn-total" style="font-size:34px;font-weight:900">1,000,000,000</div>
+<div style="background:#431407;border:1px solid #9a3412;border-radius:12px;padding:14px;margin:12px 0">
+<div style="color:#fdba74;letter-spacing:.15em;font-size:13px">🔥 BURNED</div>
+<div id="burn-burned" style="font-size:30px;font-weight:900;color:#fb923c">0</div>
+<div id="burn-pct" style="color:#fdba74">0% of supply</div></div>
+<div style="font-size:13px;color:#fdba74;letter-spacing:.15em">REMAINING</div>
+<div id="burn-remaining" style="font-size:28px;font-weight:800">1,000,000,000</div>
+<p style="font-size:13px;color:#fdba74">Pre-launch — no token, no burns yet. Every burn posts here with transaction proof.</p>
+<h3 style="color:#fb923c">Burn milestones</h3>
+<ul style="text-align:left;display:inline-block">
+<li>$50K mcap → burn 1,000,000</li><li>$100K → 2,000,000</li><li>$250K → 3,000,000</li><li>$500K → 5,000,000</li><li>$1M → 9,000,000</li></ul>
+<table id="burn-table" style="width:100%;border-collapse:collapse;margin-top:12px;font-size:13px">
+<thead><tr><th align="left">Date (Central)</th><th align="right">Burned</th><th align="right">MCap</th><th align="right">Remaining</th><th align="left">Tx</th></tr></thead>
 <tbody id="burn-rows"><tr><td colspan="5">No burns yet.</td></tr></tbody></table>
 <script>
 fetch("https://raw.githubusercontent.com/agent76ai/Agent76/main/burns.json").then(r=>r.json()).then(d=>{
-  document.getElementById("burn-summary").textContent =
-    "Burned total: "+Number(d.burned_total).toLocaleString()+" • Remaining supply: "+Number(d.remaining).toLocaleString()+" of "+Number(d.total_supply).toLocaleString();
+  var total=Number(d.total_supply), burned=Number(d.burned_total), rem=Number(d.remaining);
+  document.getElementById("burn-total").textContent=total.toLocaleString();
+  document.getElementById("burn-burned").textContent=burned.toLocaleString();
+  document.getElementById("burn-remaining").textContent=rem.toLocaleString();
+  document.getElementById("burn-pct").textContent=(total? (burned/total*100).toFixed(2):"0")+"% of supply";
   if(d.burns && d.burns.length){
-    document.getElementById("burn-rows").innerHTML = d.burns.slice().reverse().map(b=>
+    document.getElementById("burn-rows").innerHTML=d.burns.slice().reverse().map(b=>
       "<tr><td>"+b.date_central+"</td><td align=right>"+Number(b.tokens_burned).toLocaleString()+
       "</td><td align=right>$"+Number(b.market_cap_usd).toLocaleString()+
       "</td><td align=right>"+Number(b.remaining_after).toLocaleString()+
-      "</td><td><a href='https://solscan.io/tx/"+b.tx+"'>"+String(b.tx).slice(0,8)+"…</a></td></tr>").join("");
+      "</td><td><a style='color:#fb923c' href='https://solscan.io/tx/"+b.tx+"'>"+String(b.tx).slice(0,8)+"…</a></td></tr>").join("");
   }
 }).catch(()=>{});
 </script></section>
