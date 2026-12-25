@@ -611,6 +611,9 @@ def handle(update):
             if not slot: send(chat_id, "Ad id not found. /adlist")
             elif cmd == "/adapprove" and slot.get("status") == "pending_approval":
                 slot["approved"] = True; slot["status"] = "live"
+                import ads as _ads
+                if slot.get("product") == "trending":
+                    _ads.announce_trending(api, slot)
                 send(chat_id, f"✅ Logo ad live: {slot['name']} (sponsored, until expiry).")
             elif cmd == "/adreject":
                 slot["approved"] = False; slot["status"] = "rejected"
