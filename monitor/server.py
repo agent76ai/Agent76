@@ -4,7 +4,7 @@ import json, os, hmac
 import sys
 sys.path.insert(0, os.path.dirname(__file__))
 from http.server import BaseHTTPRequestHandler, HTTPServer
-PROTECTED = ("/jupiter/quote", "/check", "/x/me", "/evmcheck")
+PROTECTED = ("/jupiter/quote", "/check", "/x/me", "/evmcheck", "/burn-post-queue")
 _trending_cache = {}
 _stats_cache = {}
 def authorized(headers, env=None):
@@ -83,6 +83,12 @@ class H(BaseHTTPRequestHandler):
                 "Access-Control-Allow-Origin": "*",
                 "Cache-Control": "public, max-age=60"})
             return
+        if self.path.startswith("/burn-post-queue"):
+            import auto_burn
+            st = auto_burn.load_state()
+            self._json(200, {"handle": auto_burn.TIKTOK_HANDLE,
+                             "queue": auto_burn.tiktok_queue(st)})
+            return
         if self.path.startswith("/state/status"):
             import groupbot, daily_stats, auto_burn
             body=json.dumps({**groupbot.storage_status(),
@@ -131,6 +137,21 @@ class H(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
     def do_POST(self):
+        if self.path.startswith("/burn-post-queue/"):
+            if not authorized(self.headers):
+                self._json(401, {"error": "unauthorized"}); return
+            import auto_burn
+            n=int(self.headers.get("Content-Length",0)); raw=self.rfile.read(n)
+            try: body=json.loads(raw or b"{}")
+            except Exception: body={}
+            st=auto_burn.load_state(); tx=body.get("tx") or body.get("id") or ""
+            action=self.path.rstrip("/").rsplit("/",1)[-1]
+            if action=="claim": out=auto_burn.claim_tiktok(st,tx)
+            elif action=="complete": out=auto_burn.complete_tiktok(st,tx,body.get("url") or "")
+            elif action=="fail": out=auto_burn.fail_tiktok(st,tx,body.get("error") or "")
+            else: out={"ok":False,"error":"unknown action"}
+            if out.get("ok"): auto_burn.save_state(st)
+            self._json(200 if out.get("ok") else 409, out); return
         if self.path.startswith("/tg/webhook"):
             import groupbot
             n=int(self.headers.get("Content-Length",0)); raw=self.rfile.read(n)
