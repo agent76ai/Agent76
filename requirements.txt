@@ -1,1 +1,2 @@
 solders
+Pillow>=10
