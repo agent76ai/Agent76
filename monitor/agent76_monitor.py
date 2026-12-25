@@ -22,7 +22,7 @@ MINT = ""  # Official Agent 76 contract address. Empty until launch.
 WALLETS = {
     "creator": "GQ43FNMZkGmYSW9HmEu2aMHa9VRyMRPJuw3nWHfcUV7T",  # Creator wallet, public only.
     "treasury": "",    # Published treasury wallet.
-    "burn_vault": "",  # Published burn-vault lock address.
+    "burn_vault": "Dd2ZaxZZV9WdbgpBLXSnKDxYdRNvueifhh5gdVSYjZZ",  # Muse-controlled burn wallet, published Dec 25, 2026.
 }
 
 DEXSCREENER_URL = "https://api.dexscreener.com/latest/dex/tokens/{mint}"
