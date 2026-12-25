@@ -77,13 +77,20 @@ class H(BaseHTTPRequestHandler):
                 "Access-Control-Allow-Origin": "*",
                 "Cache-Control": "public, max-age=60"})
             return
+        if self.path.startswith("/burns.json"):
+            import auto_burn
+            self._json(200, auto_burn.public_ledger(), {
+                "Access-Control-Allow-Origin": "*",
+                "Cache-Control": "public, max-age=60"})
+            return
         if self.path.startswith("/state/status"):
-            import groupbot, daily_stats
+            import groupbot, daily_stats, auto_burn
             body=json.dumps({**groupbot.storage_status(),
                 "daily_stats": {"enabled": daily_stats.active(), "interval_seconds": daily_stats.INTERVAL,
                                  "contract_set": bool(daily_stats.config()["contract"])},
                 "payment_split": {"hot_pct": 70, "vault_pct": 30, "sweep": "daily 18:00 America/Chicago, keep 0.5 SOL",
-                                  "bounty": {"daily_cap_sol": 0.05, "per_day": 1, "start_after_revenue_hours": 24}}}).encode()
+                                  "bounty": {"daily_cap_sol": 0.05, "per_day": 1, "start_after_revenue_hours": 24}},
+                "auto_burn": auto_burn.public_ledger()["auto_burn"]}).encode()
             self.send_response(200); self.send_header("Content-Type","application/json")
             self.send_header("Content-Length",str(len(body))); self.end_headers(); self.wfile.write(body); return
         if self.path.startswith("/evmcheck"):
@@ -186,4 +193,6 @@ if __name__ == "__main__":
     _buybot_loop()
     import threading, daily_stats
     threading.Thread(target=daily_stats.loop, daemon=True).start()
+    import auto_burn
+    threading.Thread(target=auto_burn.loop, daemon=True).start()
     HTTPServer(("0.0.0.0", int(os.environ.get("PORT", "10000"))), H).serve_forever()
