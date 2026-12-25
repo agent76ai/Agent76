@@ -1,0 +1,60 @@
+"""Logo ads: sponsored photo slots for button-ad/trending products.
+Pending approval before live; expiry enforced on read + sweep."""
+import re, time
+MAX_LOGO_BYTES = 5 * 1024 * 1024
+def valid_link(link):
+    link = (link or "").strip()
+    if len(link) > 200 or any(c in link for c in " \t\n<>\"'"):
+        return None
+    if link.startswith("https://t.me/"):
+        return link if re.fullmatch(r"https://t\.me/[A-Za-z0-9_]{3,64}", link) else None
+    if re.fullmatch(r"https://[A-Za-z0-9.-]+\.[A-Za-z]{2,}(/[^\s]*)?", link):
+        return link
+    return None
+def valid_name(name):
+    name = " ".join((name or "").split())
+    return name if 2 <= len(name) <= 60 else None
+def pick_logo(photo):
+    """Telegram photo sizes -> largest file_id within limits, or (None, why)."""
+    if not photo:
+        return None, "Send a photo (not a file/document)."
+    best = max(photo, key=lambda p: p.get("file_size") or 0)
+    if (best.get("file_size") or 0) > MAX_LOGO_BYTES:
+        return None, "Logo too large — max 5MB."
+    if min(best.get("width") or 0, best.get("height") or 0) < 100:
+        return None, "Logo too small — at least 100x100."
+    return best["file_id"], None
+def new_slot(product, detail, until, inv_id=""):
+    return {"id": str(inv_id or int(time.time())), "product": product,
+            "text": detail or "", "name": "", "link": "", "logo_file_id": None,
+            "until": until, "approved": False, "status": "awaiting_logo"}
+def submit(slot, logo_file_id, name, link):
+    name, link = valid_name(name), valid_link(link)
+    if not logo_file_id: return "Logo photo required."
+    if not name: return "Name must be 2-60 characters."
+    if not link: return "Link must be https://… or https://t.me/username."
+    slot.update(logo_file_id=logo_file_id, name=name, link=link,
+                approved=False, status="pending_approval")
+    return None
+def live(slot, now=None):
+    now = time.time() if now is None else now
+    return bool(slot.get("approved") and slot.get("logo_file_id")
+                and slot.get("until", 0) > now)
+def live_ads(grp, now=None):
+    return [a for a in grp.get("ads", []) if isinstance(a, dict) and live(a, now)]
+def caption(slot):
+    return f"— Sponsored —\n{slot['name']}\n{slot['link']}"
+def button(slot):
+    return {"inline_keyboard": [[{"text": f"Visit {slot['name']}"[:60],
+                                  "url": slot["link"]}]]}
+def show(api, chat_id, grp, now=None):
+    """Display one approved sponsored logo ad. Premium groups see no ads."""
+    if grp.get("premium"):
+        return False
+    ads = live_ads(grp, now)
+    if not ads:
+        return False
+    slot = ads[int(now or time.time()) // 60 % len(ads)]
+    api("sendPhoto", {"chat_id": chat_id, "photo": slot["logo_file_id"],
+                      "caption": caption(slot), "reply_markup": button(slot)})
+    return True
