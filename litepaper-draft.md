@@ -30,7 +30,7 @@ Creator first buy: 2% of supply (20,000,000 tokens), held in the public creator/
 - $500K: burn 5,000,000
 - $1M: burn 9,000,000
 
-Every burn is posted with amount burned, market cap at burn, remaining supply, and transaction proof in the public Burn Ledger.
+Every burn is posted on X, Telegram, TikTok (@agent.7634) and the public Burn Ledger with amount burned, market cap at burn, remaining supply, and exact Solscan transaction proof link. TikTok proof uses AI-generated burn art with AI label on.
 
 ## Creator fees
 Pump.fun creator fees (0.30% of bonding-curve trades) split:
