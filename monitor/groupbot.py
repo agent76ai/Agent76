@@ -105,7 +105,8 @@ HELP = """🤖 Agent 76 group bot
 /antiraid on|off /autoantiraid <n> /captchamode button|math|text /tban 3d /tmute 1h
 /setwarnlimit /setwarnmode /purge <n> /promote /demote /approve /report /mentionall
 /invitelink /portallink /raidstop /raidproof <link> /schedule <min> <text>
-/newfed <name> /joinfed <name> /fban /funban /export /trend /advertise /premium /help"""
+/newfed <name> /joinfed <name> /fban /funban /export /trend /advertise /premium /help
+/adlogo (photo caption: Name | https://link) /trending /adlist /adapprove <id> /adreject <id>"""
 
 def _x_post_id(link):
     import re
@@ -170,6 +171,38 @@ def handle(update):
                 send(chat_id, f"Welcome {m.get('first_name','')}. Reply /verify to unlock chat.{extra}")
         elif grp["welcome"]:
             send(chat_id, grp["welcome"].replace("{name}", m.get("first_name", "")))
+    caption = msg.get("caption") or ""
+    if msg.get("photo") and (caption.startswith("/adlogo") or state["pending"].get((chat_id, uid)) == "/adlogo"):
+        import ads as _ads
+        if chat.get("type") != "private" and not is_admin(chat_id, uid):
+            send(chat_id, "Admins only."); return {"ok": True}
+        slot = next((a for a in reversed(grp.get("ads", []))
+                     if isinstance(a, dict) and a.get("status") in ("awaiting_logo", "pending_approval", "rejected")
+                     and a.get("until", 0) > time.time()), None)
+        if not slot:
+            send(chat_id, "No paid ad/trending slot awaiting a logo. Buy: /advertise or /trend"); return {"ok": True}
+        logo, why = _ads.pick_logo(msg.get("photo"))
+        if why: send(chat_id, why); return {"ok": True}
+        spec = caption[len("/adlogo"):].strip() if caption.startswith("/adlogo") else ""
+        if "|" not in spec:
+            state["pending"][(chat_id, uid)] = "/adlogo_name"
+            state.setdefault("pending_ad", {})[(chat_id, uid)] = (slot["id"], logo)
+            send(chat_id, "Logo received. Reply: Name | https://t.me/yourchannel"); return {"ok": True}
+        name, link = [x.strip() for x in spec.split("|", 1)]
+        err = _ads.submit(slot, logo, name, link)
+        send(chat_id, err or f"🖼️ Logo ad submitted, pending approval (id {slot['id']}). Owner: /adapprove {slot['id']}")
+        _save(); return {"ok": True}
+    if state["pending"].get((chat_id, uid)) == "/adlogo_name" and text and not text.startswith("/"):
+        import ads as _ads
+        state["pending"].pop((chat_id, uid), None)
+        slot_id, logo = state.get("pending_ad", {}).pop((chat_id, uid), (None, None))
+        slot = next((a for a in grp.get("ads", []) if isinstance(a, dict) and a.get("id") == slot_id), None)
+        if not slot or "|" not in text:
+            send(chat_id, "Use: Name | https://t.me/yourchannel — resend photo with /adlogo caption."); return {"ok": True}
+        name, link = [x.strip() for x in text.split("|", 1)]
+        err = _ads.submit(slot, logo, name, link)
+        send(chat_id, err or f"🖼️ Logo ad submitted, pending approval (id {slot['id']}). Owner: /adapprove {slot['id']}")
+        _save(); return {"ok": True}
     if state["pending"].get((chat_id, uid)) == "/buymedia":
         media = None; mtype = None
         if msg.get("photo"): media, mtype = msg["photo"][-1]["file_id"], "photo"
@@ -253,6 +286,9 @@ def handle(update):
                 if not r.get("ok"):
                     import re as _re
                     send(cid, _re.sub(r"<[^>]+>", "", txt))
+                try:
+                    import ads as _ads; _ads.show(api, cid, g(cid))
+                except Exception: pass
             except Exception as e:
                 state["last_check"] = {"ca": a, "send_ok": False, "error": str(e)}
                 send(cid, f"⚠️ Check failed: {str(e)[:120]} — try again in a minute.")
@@ -339,7 +375,16 @@ def handle(update):
             risks = ch.get("risks") or []
             risk_line = ("\nRugCheck risks: " + "; ".join(risks)) if risks else ""
             send(chat_id, f"🛰️ <a href=\"https://agent76.agent76ai.workers.dev\">Agent 76 check</a>\n{arg}\n{stamp}\n{name} (${symbol})\n{age_line}\nMarket cap: {money(mcap)}\nLiquidity ({pair_source}): {money(liq)}\nPrice: {price_line}\nCreator/insider: {pct(creator_pct)}\nTop-10: {pct(top10)}\n{bundle_line}\nWhy: {why}{risk_line}\nNot a guarantee. Not financial advice. DYOR.", parse_mode="HTML", link_preview_options={"is_disabled": True})
+            try:
+                import ads as _ads; _ads.show(api, chat_id, grp)
+            except Exception: pass
         except Exception as e: send(chat_id, f"Check failed: {e}")
+    elif cmd == "/trending":
+        import ads as _ads
+        rows = [f"🔥 {a['name']} — {a['link']}" for grp2 in state["groups"].values()
+                for a in _ads.live_ads(grp2) if a.get("product") == "trending"]
+        send(chat_id, "🔥 TRENDING (sponsored)\n" + ("\n".join(rows) or "No live trending slots. Buy: /trend"))
+        _ads.show(api, chat_id, grp)
     elif cmd == "/report":
         admins = [a for a in (api("getChatAdministrators", {"chat_id": chat_id}).get("result") or []) if isinstance(a, dict)]
         tags = " ".join("@" + a["user"]["username"] for a in admins if a.get("user", {}).get("username"))
@@ -549,6 +594,36 @@ def handle(update):
         else:
             inv = payments.make_invoice(state, chat_id, "ad", (arg + " " + rest).strip())
             send(chat_id, payments.invoice_text(inv))
+    elif cmd == "/adlogo":
+        state["pending"][(chat_id, uid)] = "/adlogo"
+        send(chat_id, "Send your logo photo (max 5MB) with caption: /adlogo Name | https://t.me/yourchannel")
+    elif cmd == "/adlist":
+        rows = [f"{a.get('id')} {a.get('product')} {a.get('status')} {a.get('name','')} {a.get('link','')}"
+                for a in grp.get("ads", []) if isinstance(a, dict)]
+        send(chat_id, "Ad slots:\n" + ("\n".join(rows) or "none"))
+    elif cmd in ("/adapprove", "/adreject"):
+        owner = os.environ.get("AD_OWNER_ID")
+        creator = (api("getChatMember", {"chat_id": chat_id, "user_id": uid}).get("result") or {}).get("status") == "creator"
+        if not ((owner and str(uid) == owner) or creator or chat.get("type") == "private"):
+            send(chat_id, "Owner only.")
+        else:
+            slot = next((a for a in grp.get("ads", []) if isinstance(a, dict) and a.get("id") == arg), None)
+            if not slot: send(chat_id, "Ad id not found. /adlist")
+            elif cmd == "/adapprove" and slot.get("status") == "pending_approval":
+                slot["approved"] = True; slot["status"] = "live"
+                send(chat_id, f"✅ Logo ad live: {slot['name']} (sponsored, until expiry).")
+            elif cmd == "/adreject":
+                slot["approved"] = False; slot["status"] = "rejected"
+                send(chat_id, "Logo ad rejected — not live. Resubmit with /adlogo.")
+            else: send(chat_id, "Ad is not pending approval.")
+    elif cmd == "/trending":
+        import ads as _ads
+        rows = []
+        for grp2 in state["groups"].values():
+            for a in _ads.live_ads(grp2):
+                if a.get("product") == "trending": rows.append(f"🔥 {a['name']} — {a['link']}")
+        send(chat_id, "🔥 TRENDING (sponsored)\n" + ("\n".join(rows) or "No live trending slots. Buy: /trend"))
+        _ads.show(api, chat_id, grp)
     elif cmd == "/setpremium":
         grp["premium"] = arg == "on"; send(chat_id, f"Premium {'active ✅' if grp['premium'] else 'off'}.")
     else: send(chat_id, HELP)
