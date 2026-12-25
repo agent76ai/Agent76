@@ -5,6 +5,7 @@ import sys
 sys.path.insert(0, os.path.dirname(__file__))
 from http.server import BaseHTTPRequestHandler, HTTPServer
 PROTECTED = ("/jupiter/quote", "/check", "/x/me", "/evmcheck")
+_trending_cache = {}
 def authorized(headers, env=None):
     """Shared-secret check for public endpoints. Fail-closed: no env secret
     configured = no access. Accepts X-Agent76-Secret or Bearer token."""
@@ -17,9 +18,10 @@ def authorized(headers, env=None):
         given = auth[7:] if auth.startswith("Bearer ") else ""
     return bool(given) and hmac.compare_digest(given, secret)
 class H(BaseHTTPRequestHandler):
-    def _json(self, code, out):
+    def _json(self, code, out, headers=None):
         body = json.dumps(out).encode()
         self.send_response(code); self.send_header("Content-Type", "application/json")
+        for k, v in (headers or {}).items(): self.send_header(k, v)
         self.send_header("Content-Length", str(len(body))); self.end_headers()
         self.wfile.write(body)
     def do_GET(self):
@@ -54,6 +56,15 @@ class H(BaseHTTPRequestHandler):
             body=json.dumps(xpost.configured()).encode()
             self.send_response(200); self.send_header("Content-Type","application/json")
             self.send_header("Content-Length",str(len(body))); self.end_headers(); self.wfile.write(body); return
+        if self.path.startswith("/trending.json"):
+            import groupbot, ads, time
+            now = time.time()
+            if now - _trending_cache.get("at", 0) > 60:
+                _trending_cache.update(at=now, rows=ads.trending_public(groupbot.state.get("groups", {}), now))
+            self._json(200, _trending_cache["rows"], {
+                "Access-Control-Allow-Origin": "*",
+                "Cache-Control": "public, max-age=60"})
+            return
         if self.path.startswith("/state/status"):
             import groupbot
             body=json.dumps(groupbot.storage_status()).encode()
