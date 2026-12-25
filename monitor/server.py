@@ -81,7 +81,9 @@ class H(BaseHTTPRequestHandler):
             import groupbot, daily_stats
             body=json.dumps({**groupbot.storage_status(),
                 "daily_stats": {"enabled": daily_stats.active(), "interval_seconds": daily_stats.INTERVAL,
-                                 "contract_set": bool(daily_stats.config()["contract"])}}).encode()
+                                 "contract_set": bool(daily_stats.config()["contract"])},
+                "payment_split": {"hot_pct": 70, "vault_pct": 30, "sweep": "daily 18:00 America/Chicago, keep 0.5 SOL",
+                                  "bounty": {"daily_cap_sol": 0.05, "per_day": 1, "start_after_revenue_hours": 24}}}).encode()
             self.send_response(200); self.send_header("Content-Type","application/json")
             self.send_header("Content-Length",str(len(body))); self.end_headers(); self.wfile.write(body); return
         if self.path.startswith("/evmcheck"):
@@ -134,19 +136,24 @@ class H(BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass
 def _sweep_loop():
+    """Daily 6:00 PM America/Chicago: sweep hot excess over 0.5 SOL to vault."""
     import threading, time, datetime
+    try:
+        from zoneinfo import ZoneInfo; tz = ZoneInfo("America/Chicago")
+    except Exception:
+        tz = datetime.timezone(datetime.timedelta(hours=-6))
     def run():
         last = None
         while True:
-            now = datetime.datetime.now(datetime.timezone.utc)
-            slot = (now.date(), now.hour // 12)
-            if now.hour in (0, 12) and slot != last:
-                last = slot
+            now = datetime.datetime.now(tz)
+            if now.hour == 18 and last != now.date():
+                last = now.date()
                 try:
-                    import wallet; print("sweep", wallet.sweep_excess(), flush=True)
+                    import wallet
+                    print("evening sweep 6PM CT", wallet.sweep_excess(), flush=True)
                 except Exception as e:
-                    print("sweep error", e, flush=True)
-            time.sleep(300)
+                    print("evening sweep error", e, flush=True)
+            time.sleep(60)
     threading.Thread(target=run, daemon=True).start()
 def _buybot_loop():
     import threading
