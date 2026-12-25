@@ -109,10 +109,15 @@ def alert_text(mint, sig, buy, pair, socials=None):
     return text, buttons, usd
 
 def poll_once(state, api):
-    """One poll pass over groups with a watched token. Returns alerts sent."""
+    """One poll pass: each distinct watched mint polled once, alerts fanned
+    out to every group watching it. Per-group last_sigs/socials/min-buy/media
+    preserved. Returns alerts sent."""
     sent = 0
+    watchers = {}
     for chat_id, grp in list(state["groups"].items()):
-      for mint in (grp.get("tokens") or ([grp["token"]] if grp.get("token") else [])):
+        for mint in (grp.get("tokens") or ([grp["token"]] if grp.get("token") else [])):
+            watchers.setdefault(mint, []).append((chat_id, grp))
+    for mint, groups in watchers.items():
         try:
             sigs = wallet.rpc("getSignaturesForAddress", [mint, {"limit": 20}]) or []
         except Exception:
@@ -120,44 +125,59 @@ def poll_once(state, api):
         if not sigs:
             continue
         newest = sigs[0].get("signature")
-        grp.setdefault("last_sigs", {})
-        if not grp["last_sigs"].get(mint):
+        # Per-group fresh lists from the single signatures fetch.
+        per_group = []
+        for chat_id, grp in groups:
+            grp.setdefault("last_sigs", {})
+            if not grp["last_sigs"].get(mint):
+                grp["last_sigs"][mint] = newest
+                continue
+            fresh = []
+            for s in sigs:
+                if s.get("signature") == grp["last_sigs"][mint]:
+                    break
+                if not s.get("err"):
+                    fresh.append(s.get("signature"))
             grp["last_sigs"][mint] = newest
+            if fresh:
+                per_group.append((chat_id, grp, list(reversed(fresh[:10]))))
+        if not per_group:
             continue
-        fresh = []
-        for s in sigs:
-            if s.get("signature") == grp["last_sigs"][mint]:
-                break
-            if not s.get("err"):
-                fresh.append(s.get("signature"))
-        grp["last_sigs"][mint] = newest
-        for sig in reversed(fresh[:10]):
-            try:
-                tx = wallet.rpc("getTransaction", [sig, {
-                    "encoding": "jsonParsed", "maxSupportedTransactionVersion": 1}])
-            except Exception:
-                continue
-            pair, pools = market(mint)
-            buy = parse_buy(tx, mint, exclude_owners=pools)
-            if not buy:
-                continue
-            text, buttons, usd = alert_text(mint, sig, buy, pair, grp.get('socials'))
-            if usd < float(grp.get("buy_min_usd") or 10):
-                continue
-            media, mtype = grp.get("buy_media"), grp.get("buy_media_type")
-            if media and mtype in ("photo", "video", "animation"):
-                method = {"photo": "sendPhoto", "video": "sendVideo",
-                          "animation": "sendAnimation"}[mtype]
-                r = api(method, {"chat_id": int(chat_id), mtype: media,
-                                 "caption": text, "parse_mode": "HTML",
-                                 "reply_markup": buttons})
-            else:
-                r = api("sendMessage", {"chat_id": int(chat_id), "text": text,
-                                        "parse_mode": "HTML",
-                                        "link_preview_options": {"is_disabled": True},
-                                        "reply_markup": buttons})
-            if r.get("ok"):
-                sent += 1
+        pair, pools = market(mint)
+        tx_cache, buy_cache = {}, {}
+        for chat_id, grp, fresh in per_group:
+            for sig in fresh:
+                if sig not in tx_cache:
+                    try:
+                        tx_cache[sig] = wallet.rpc("getTransaction", [sig, {
+                            "encoding": "jsonParsed",
+                            "maxSupportedTransactionVersion": 1}])
+                    except Exception:
+                        tx_cache[sig] = None
+                    buy_cache[sig] = (parse_buy(tx_cache[sig], mint,
+                                                 exclude_owners=pools)
+                                       if tx_cache[sig] else None)
+                buy = buy_cache[sig]
+                if not buy:
+                    continue
+                text, buttons, usd = alert_text(mint, sig, buy, pair,
+                                                grp.get('socials'))
+                if usd < float(grp.get("buy_min_usd") or 10):
+                    continue
+                media, mtype = grp.get("buy_media"), grp.get("buy_media_type")
+                if media and mtype in ("photo", "video", "animation"):
+                    method = {"photo": "sendPhoto", "video": "sendVideo",
+                              "animation": "sendAnimation"}[mtype]
+                    r = api(method, {"chat_id": int(chat_id), mtype: media,
+                                     "caption": text, "parse_mode": "HTML",
+                                     "reply_markup": buttons})
+                else:
+                    r = api("sendMessage", {"chat_id": int(chat_id),
+                                            "text": text, "parse_mode": "HTML",
+                                            "link_preview_options": {"is_disabled": True},
+                                            "reply_markup": buttons})
+                if r.get("ok"):
+                    sent += 1
     return sent
 
 def loop(state, api, interval=15):
