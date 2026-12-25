@@ -305,3 +305,16 @@ class TestDailyStats(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+class TestPaymentSplit(unittest.TestCase):
+    def test_sol_split_70_30_both_legs_required(self):
+        import payments
+        st={"invoices":[]}; inv=payments.make_invoice(st,1,"premium")
+        self.assertEqual(inv["hot_lamports"]+inv["vault_lamports"],inv["lamports"])
+        self.assertAlmostEqual(inv["hot_lamports"]/inv["lamports"],0.7,places=3)
+        txt=payments.invoice_text(inv); self.assertIn(payments.HOT,txt); self.assertIn(payments.VAULT,txt)
+        self.assertEqual(payments.BOUNTY,{"daily_cap_sol":0.05,"per_day":1,"start_after_revenue_hours":24})
+    def test_evm_split_text(self):
+        import evm
+        inv={"product":"premium","chain":"ethereum","hot_wei":70,"vault_wei":30}
+        txt=evm.invoice_text(inv); self.assertIn(evm.HOT,txt); self.assertIn(evm.VAULT,txt)
