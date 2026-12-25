@@ -208,5 +208,21 @@ class TestBuyAlertDedupe(unittest.TestCase):
         self.assertEqual((n, rpc.call_count), (0, 1))
         self.assertEqual(state["groups"]["222"]["last_sigs"]["MintX"], "sig9")
 
+class TestEndpointSecret(unittest.TestCase):
+    def test_no_or_wrong_secret_rejected_correct_works(self):
+        import server
+        env = {"AGENT76_API_SECRET": "s3cret-test"}
+        self.assertFalse(server.authorized({}, env))
+        self.assertFalse(server.authorized({"X-Agent76-Secret": "wrong"}, env))
+        self.assertTrue(server.authorized({"X-Agent76-Secret": "s3cret-test"}, env))
+        self.assertTrue(server.authorized({"Authorization": "Bearer s3cret-test"}, env))
+        self.assertFalse(server.authorized({"X-Agent76-Secret": "s3cret-test"}, {}))
+    def test_protected_paths_exclude_webhook_and_status(self):
+        import server
+        for p in ("/check", "/evmcheck", "/x/me", "/jupiter/quote"):
+            self.assertTrue(p.startswith(server.PROTECTED), p)
+        for p in ("/tg/webhook", "/state/status", "/"):
+            self.assertFalse(p.startswith(server.PROTECTED), p)
+
 if __name__ == "__main__":
     unittest.main()
