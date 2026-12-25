@@ -6,6 +6,7 @@ sys.path.insert(0, os.path.dirname(__file__))
 from http.server import BaseHTTPRequestHandler, HTTPServer
 PROTECTED = ("/jupiter/quote", "/check", "/x/me", "/evmcheck")
 _trending_cache = {}
+_stats_cache = {}
 def authorized(headers, env=None):
     """Shared-secret check for public endpoints. Fail-closed: no env secret
     configured = no access. Accepts X-Agent76-Secret or Bearer token."""
@@ -62,6 +63,17 @@ class H(BaseHTTPRequestHandler):
             if now - _trending_cache.get("at", 0) > 60:
                 _trending_cache.update(at=now, rows=ads.trending_public(groupbot.state.get("groups", {}), now))
             self._json(200, _trending_cache["rows"], {
+                "Access-Control-Allow-Origin": "*",
+                "Cache-Control": "public, max-age=60"})
+            return
+        if self.path.startswith("/stats.json"):
+            import hourly_stats, time
+            now = time.time()
+            if now - _stats_cache.get("at", 0) > 60:
+                try: rows = hourly_stats.public_stats()
+                except Exception: rows = {"live": False, "message": "Stats unavailable"}
+                _stats_cache.update(at=now, rows=rows)
+            self._json(200, _stats_cache["rows"], {
                 "Access-Control-Allow-Origin": "*",
                 "Cache-Control": "public, max-age=60"})
             return
