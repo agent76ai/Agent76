@@ -314,10 +314,11 @@ class TestPaymentSplit(unittest.TestCase):
         self.assertAlmostEqual(inv["hot_lamports"]/inv["lamports"],0.7,places=3)
         txt=payments.invoice_text(inv); self.assertIn(payments.HOT,txt); self.assertIn(payments.VAULT,txt)
         self.assertEqual(payments.BOUNTY,{"daily_cap_sol":0.05,"per_day":1,"start_after_revenue_hours":24})
-    def test_evm_split_text(self):
+    def test_evm_no_split_full_to_vault(self):
         import evm
-        inv={"product":"premium","chain":"ethereum","hot_wei":70,"vault_wei":30}
-        txt=evm.invoice_text(inv); self.assertIn(evm.HOT,txt); self.assertIn(evm.VAULT,txt)
+        self.assertFalse(hasattr(evm,"HOT"))
+        inv={"product":"premium","chain":"ethereum","wei":100,"vault_wei":100}
+        txt=evm.invoice_text(inv); self.assertIn(evm.VAULT,txt); self.assertIn("100% to vault",txt)
 
 class TestAutoBurn(unittest.TestCase):
     def _state(self, now, mcap=60000):
