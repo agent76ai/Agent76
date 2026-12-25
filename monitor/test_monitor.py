@@ -359,7 +359,15 @@ class TestAutoBurn(unittest.TestCase):
         led=ab.public_ledger(st,{"AGENT76_TOKEN_CONTRACT":"Mint"})
         self.assertEqual(led["burned_total"],1000000); self.assertEqual(led["remaining"],999000000)
         self.assertTrue(st["burns"][0]["posted_telegram"]); self.assertTrue(st["burns"][0]["posted_x"])
-        self.assertNotIn("http", ab.burn_text(st["burns"][0]))
+        self.assertIn("https://solscan.io/tx/Sig123456789", ab.burn_text(st["burns"][0], link=True))
+        self.assertTrue(any("solscan.io/tx/Sig123456789" in t for t in posted))
+        # TikTok queued (browser worker), exact tx link + AI label, deduped
+        self.assertFalse(st["burns"][0]["posted_tiktok"])
+        q=ab.tiktok_queue(st, now=now); self.assertEqual(len(q),1)
+        self.assertEqual(q[0]["handle"],"@agent.7634"); self.assertTrue(q[0]["ai_label"])
+        self.assertIn("https://solscan.io/tx/Sig123456789", q[0]["caption"])
+        self.assertIn("AI-generated image", q[0]["caption"])
+        self.assertTrue(any("queued for TikTok" in t for t in posted))
         # second check same hour: min-between / next milestone not sustained at 100k
         out2=ab.check_once(env={"AGENT76_TOKEN_CONTRACT":"Mint"},now=now+300,mcap=60000,state=st,
             burn_fn=lambda *a: sent.append(a), token_info=lambda c:(6,10**15,10**7),
@@ -373,3 +381,35 @@ class TestAutoBurn(unittest.TestCase):
             burn_fn=lambda *a: (_ for _ in ()).throw(AssertionError("must not burn")),
             save=lambda s: None)
         self.assertIn("double-burn guard",out["reason"])
+
+
+class TestBurnTikTokQueue(unittest.TestCase):
+    def _st(self):
+        import auto_burn as ab
+        st=ab._default_state()
+        st["burns"]=[{"tx":"TxABC","tokens_burned":2000000,"market_cap_usd":100000,
+                      "remaining_after":997000000,"posted_telegram":True,"posted_x":True}]
+        return st
+    def test_claim_complete_dedupe(self):
+        import auto_burn as ab
+        st=self._st(); now=500000
+        self.assertTrue(ab.claim_tiktok(st,"TxABC",now=now)["ok"])
+        self.assertFalse(ab.claim_tiktok(st,"TxABC",now=now+60)["ok"])  # lease
+        url="https://www.tiktok.com/@agent.7634/video/123"
+        self.assertTrue(ab.complete_tiktok(st,"TxABC",url,now=now+120)["ok"])
+        self.assertTrue(ab.complete_tiktok(st,"TxABC",url,now=now+180)["deduped"])
+        self.assertEqual(ab.tiktok_queue(st,now=now+180),[])
+        self.assertFalse(ab.claim_tiktok(st,"TxABC",now=now+99999)["ok"])
+    def test_fail_backoff_and_wrong_handle_rejected(self):
+        import auto_burn as ab
+        st=self._st(); now=600000
+        self.assertFalse(ab.complete_tiktok(st,"TxABC",
+            "https://www.tiktok.com/@thehiddenhand76/video/1",now=now)["ok"])
+        ab.claim_tiktok(st,"TxABC",now=now)
+        out=ab.fail_tiktok(st,"TxABC","browser unavailable",now=now)
+        self.assertEqual(out["next_retry"], now+300)
+        self.assertFalse(ab.tiktok_queue(st,now=now+60)[0]["ready"])
+        self.assertTrue(ab.tiktok_queue(st,now=now+300)[0]["ready"])
+    def test_queue_endpoint_protected(self):
+        import server
+        self.assertTrue("/burn-post-queue".startswith(server.PROTECTED))
