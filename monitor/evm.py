@@ -5,6 +5,7 @@ import json, time, urllib.request
 import agent76_monitor as mon
 
 VAULT = "0x98dCb7449441f2fd9Aae5a602187eC04F1C10e19"
+HOT = "0x8352A577078DeeAeA26F6DfeADC0666954d82E09"  # EVM hot ops, secret only Render EVM_HOT_WALLET_SECRET
 CHAINS = {
     "ethereum": {"rpc": "https://ethereum-rpc.publicnode.com", "sym": "ETH",
                  "scan": "https://etherscan.io", "cg": "ethereum", "dex": "ethereum"},
@@ -168,8 +169,10 @@ def make_invoice(state, chat_id, product, chain, detail=""):
         wei = base_wei + random.randint(1, 999_999)
         if wei not in open_amounts: break
     dur = {"premium": 30*86400, "trending": 86400, "ad": 86400}[product]
+    hot_wei = wei * 70 // 100
     inv = {"id": f"{int(time.time())}-{random.randint(1000,9999)}", "chat_id": chat_id,
            "product": product, "detail": detail, "chain": chain, "wei": wei,
+           "hot_wei": hot_wei, "vault_wei": wei - hot_wei, "hot_tx": None, "vault_tx": None,
            "lamports": 0, "duration": dur, "status": "open",
            "created": time.time(), "expires": time.time() + 1800, "tx": None}
     state.setdefault("invoices", []).append(inv)
@@ -177,10 +180,11 @@ def make_invoice(state, chat_id, product, chain, detail=""):
 
 def invoice_text(inv):
     sym = CHAINS[inv["chain"]]["sym"]
-    return (f"🧾 {inv['product'].title()} ({inv['chain'].upper()}) — send EXACTLY "
-            f"{inv['wei']/1e18:.12f} {sym}\nTo vault:\n{VAULT}\n"
-            f"Exact amount matches your payment — wrong amount won't activate. "
-            f"Don't send from an exchange. Expires in 30 min. Activation is automatic.")
+    return (f"🧾 {inv['product'].title()} ({inv['chain'].upper()}) — split payment, send BOTH exact amounts:\n"
+            f"1) {inv['hot_wei']/1e18:.12f} {sym} (70% ops/bounty) to hot wallet:\n{HOT}\n"
+            f"2) {inv['vault_wei']/1e18:.12f} {sym} (30% reserve) to vault:\n{VAULT}\n"
+            f"Both legs must verify before activation — wrong/missing leg won't activate. "
+            f"Don't send from an exchange. Expires in 30 min.")
 
 def poll_payments(state, g, send, save):
     """Scan recent blocks per chain for exact-wei transfers to vault."""
@@ -192,7 +196,7 @@ def poll_payments(state, g, send, save):
         if now > i["expires"]: i["status"] = "expired"
     open_invs = [i for i in open_invs if i["status"] == "open"]
     if not open_invs: return activated
-    seen = {i.get("tx") for i in state.get("invoices", []) if i.get("tx")}
+    seen = {t for i in state.get("invoices", []) for t in (i.get("tx"), i.get("hot_tx"), i.get("vault_tx")) if t}
     for chain in {i["chain"] for i in open_invs}:
         try: latest = int(rpc(chain, "eth_blockNumber", []), 16)
         except Exception: continue
@@ -200,14 +204,21 @@ def poll_payments(state, g, send, save):
             try: block = rpc(chain, "eth_getBlockByNumber", [hex(b), True])
             except Exception: continue
             for tx in (block or {}).get("transactions") or []:
-                if (tx.get("to") or "").lower() != VAULT.lower(): continue
+                to = (tx.get("to") or "").lower()
+                if to not in (VAULT.lower(), HOT.lower()): continue
                 if tx["hash"] in seen: continue
                 value = int(tx.get("value") or "0x0", 16)
-                for inv in list(open_invs):
-                    if inv["chain"] == chain and value == inv["wei"]:
-                        payments.activate(state, g, send, inv, tx["hash"],
-                                          f"{CHAINS[chain]['scan']}/tx/{tx['hash']}")
-                        activated.append(inv); open_invs.remove(inv); seen.add(tx["hash"])
+                leg = "hot_tx" if to == HOT.lower() else "vault_tx"
+                field = "hot_wei" if leg == "hot_tx" else "vault_wei"
+                for inv in open_invs:
+                    want = inv.get(field, inv["wei"] if leg == "vault_tx" else None)
+                    if inv["chain"] == chain and want is not None and value == want and not inv.get(leg):
+                        inv[leg] = tx["hash"]; seen.add(tx["hash"]); break
+    for inv in list(open_invs):
+        if (inv.get("hot_tx") and inv.get("vault_tx")) or (not inv.get("hot_wei") and inv.get("vault_tx")):
+            payments.activate(state, g, send, inv, inv["vault_tx"],
+                              f"{CHAINS[inv['chain']]['scan']}/tx/{inv['vault_tx']}")
+            activated.append(inv)
     if activated: save(force=True)
     return activated
 
