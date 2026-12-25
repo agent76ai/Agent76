@@ -266,40 +266,42 @@ class TestTrendingDistribution(unittest.TestCase):
         import server
         self.assertFalse("/trending.json".startswith(server.PROTECTED))
 
-class TestHourlyStats(unittest.TestCase):
+class TestDailyStats(unittest.TestCase):
     def test_disabled_without_contract_or_flag(self):
-        import hourly_stats as h
+        import daily_stats as h
         self.assertFalse(h.active({}))
         self.assertFalse(h.active({"AGENT76_TOKEN_CONTRACT": "Mint123"}))
-        self.assertFalse(h.active({"HOURLY_STATS_ENABLED": "1"}))
+        self.assertFalse(h.active({"DAILY_STATS_ENABLED": "1"}))
         self.assertTrue(h.active({"AGENT76_TOKEN_CONTRACT": "Mint123",
-                                  "HOURLY_STATS_ENABLED": "1"}))
+                                  "DAILY_STATS_ENABLED": "1"}))
         calls = []
         self.assertFalse(h.post_once({}, api_send=lambda *a: calls.append(a)))
         self.assertEqual(calls, [])
     def test_render_and_caption_mock(self):
-        import hourly_stats as h
+        import daily_stats as h
         png = h.render(h.EXAMPLE)
         self.assertTrue(png.startswith(b"\x89PNG")); self.assertGreater(len(png), 5000)
         cap = h.caption(h.EXAMPLE)
         for x in ("Buys 142", "Sells 87", "$27,730", "+12.4%", "DYOR"):
             self.assertIn(x, cap)
     def test_post_once_enabled_uses_channel(self):
-        import hourly_stats as h; calls = []
-        env = {"AGENT76_TOKEN_CONTRACT": "Mint123", "HOURLY_STATS_ENABLED": "1"}
+        import daily_stats as h; calls = []
+        env = {"AGENT76_TOKEN_CONTRACT": "Mint123", "DAILY_STATS_ENABLED": "1"}
         ok = h.post_once(env, stats=h.EXAMPLE,
                          api_send=lambda c, p, cap: calls.append((c, p[:4], cap)) or True)
         self.assertTrue(ok); self.assertEqual(calls[0][0], -1005954004112)
 
     def test_public_stats_disabled_and_live(self):
-        import hourly_stats as h, server
+        import daily_stats as h, server
         self.assertEqual(h.public_stats({}),
                          {"live": False, "message": "Stats go live at launch"})
-        env = {"AGENT76_TOKEN_CONTRACT": "Mint123", "HOURLY_STATS_ENABLED": "1"}
+        env = {"AGENT76_TOKEN_CONTRACT": "Mint123", "DAILY_STATS_ENABLED": "1"}
         out = h.public_stats(env, fetch=lambda c: h.EXAMPLE)
         self.assertTrue(out["live"]); self.assertEqual(out["buys"], 142)
         self.assertEqual(out["holders"], 312); self.assertNotIn("prices", out)
         self.assertFalse("/stats.json".startswith(server.PROTECTED))
+        self.assertEqual(h.INTERVAL, 86400); self.assertEqual(out["window"], "past 24 hours")
+        self.assertIn("past 24 hours", h.caption(h.EXAMPLE))
 
 if __name__ == "__main__":
     unittest.main()
