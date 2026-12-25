@@ -1,11 +1,30 @@
 #!/usr/bin/env python3
 """Agent 76 monitor web service: health/status only, read-only, no keys."""
-import json, os
+import json, os, hmac
 import sys
 sys.path.insert(0, os.path.dirname(__file__))
 from http.server import BaseHTTPRequestHandler, HTTPServer
+PROTECTED = ("/jupiter/quote", "/check", "/x/me", "/evmcheck")
+def authorized(headers, env=None):
+    """Shared-secret check for public endpoints. Fail-closed: no env secret
+    configured = no access. Accepts X-Agent76-Secret or Bearer token."""
+    secret = (env if env is not None else os.environ).get("AGENT76_API_SECRET") or ""
+    if not secret:
+        return False
+    given = headers.get("X-Agent76-Secret") or ""
+    if not given:
+        auth = headers.get("Authorization") or ""
+        given = auth[7:] if auth.startswith("Bearer ") else ""
+    return bool(given) and hmac.compare_digest(given, secret)
 class H(BaseHTTPRequestHandler):
+    def _json(self, code, out):
+        body = json.dumps(out).encode()
+        self.send_response(code); self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body))); self.end_headers()
+        self.wfile.write(body)
     def do_GET(self):
+        if self.path.startswith(PROTECTED) and not authorized(self.headers):
+            self._json(401, {"error": "unauthorized"}); return
         if self.path.startswith("/jupiter/quote"):
             import jupiter
             try:
