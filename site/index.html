@@ -207,7 +207,7 @@ loadStats(); setInterval(loadStats,60000);
 <thead><tr><th align="left">Date (Central)</th><th align="right">Burned</th><th align="right">MCap</th><th align="right">Remaining</th><th align="left">Tx</th></tr></thead>
 <tbody id="burn-rows"><tr><td colspan="5">No burns yet.</td></tr></tbody></table>
 <script>
-fetch("https://raw.githubusercontent.com/agent76ai/Agent76/main/burns.json").then(r=>r.json()).then(d=>{
+fetch("https://agent76-monitor.onrender.com/burns.json").catch(()=>fetch("https://raw.githubusercontent.com/agent76ai/Agent76/main/burns.json")).then(r=>r.json()).then(d=>{
   var total=Number(d.total_supply), burned=Number(d.burned_total), rem=Number(d.remaining);
   document.getElementById("burn-total").textContent=total.toLocaleString();
   document.getElementById("burn-burned").textContent=burned.toLocaleString();
@@ -239,7 +239,7 @@ fetch("https://raw.githubusercontent.com/agent76ai/Agent76/main/burns.json").the
 <p>Launching soon on Pump.fun. Fair launch on the bonding curve: no presale, no team allocation. Total supply 1,000,000,000, fixed. Mint, freeze, and metadata update authorities are null at creation. At graduation, liquidity moves to PumpSwap and LP tokens are burned by the platform.</p>
 <p>The official contract address will be posted on X (@Agent76AI), Telegram (t.me/agent76ai), and this website at launch. Anything claiming to be Agent 76 before that announcement is a clone.</p>
 <h3 style='color:var(--blue);letter-spacing:.12em;font-size:13px;margin:22px 0 8px'>BURN PROTOCOL</h3>
-<p>Creator first buy: 2% of supply (20,000,000 tokens), held in the public creator/vault wallet, never sold. Burned in slices at sustained market-cap milestones (held, not a one-minute wick):</p>
+<p>Creator first buy: 2% of supply (20,000,000 tokens), held in the public creator/vault wallet, never sold. Burned automatically in slices at sustained market-cap milestones (market cap at/above milestone in every 5-minute check for a full 60 minutes - a wick cannot trigger a burn):</p>
 <ul><li>$50K market cap: burn 1,000,000</li>
 <li>$100K: burn 2,000,000</li>
 <li>$250K: burn 3,000,000</li>
