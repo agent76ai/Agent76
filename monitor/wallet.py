@@ -10,13 +10,25 @@ def rpc(method, params):
         d = json.load(r)
     if "error" in d: raise RuntimeError(str(d["error"]))
     return d["result"]
-def keypair():
+def _keypair_from_env(name):
     from solders.keypair import Keypair
-    secret = os.environ.get("HOT_WALLET_SECRET", "").strip()
+    secret = os.environ.get(name, "").strip()
     if not secret: return None
     if secret.startswith("["):
         return Keypair.from_bytes(bytes(json.loads(secret)))
     return Keypair.from_base58_string(secret)
+def keypair():
+    return _keypair_from_env("HOT_WALLET_SECRET")
+def burn_keypair():
+    """Burn wallet keypair; secret only from BURN_WALLET_SECRET Render env."""
+    return _keypair_from_env("BURN_WALLET_SECRET")
+def burn_status():
+    kp = burn_keypair()
+    if kp is None:
+        return {"burn_wallet": None, "configured": False}
+    pub = str(kp.pubkey())
+    bal = rpc("getBalance", [pub])["value"]
+    return {"burn_wallet": pub, "configured": True, "balance_sol": bal/1e9}
 def status():
     kp = keypair()
     if kp is None:
