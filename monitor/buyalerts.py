@@ -17,6 +17,7 @@ def _fetch_image(key, loader):
             data = loader()
             _img_cache[key] = _Image.open(_io.BytesIO(data)).convert("RGB") if data else None
         except Exception as e:
+            DIAG["card_error"] = f"fetch {key}: {type(e).__name__}: {e}"[:250]
             print("image fetch error", key, e, flush=True)
             _img_cache[key] = None
     return _img_cache[key]
@@ -31,8 +32,14 @@ def send_card(chat_id, grp, text, buttons, slot):
         if media:
             top = _fetch_image(f"top:{media}", lambda: groupbot.download_file(media))
         else:
-            top = _fetch_image("top:default",
-                               lambda: _u.urlopen(DEFAULT_BUY_IMAGE, timeout=30).read())
+            def _default_bytes():
+                import os as _os
+                p = _os.path.join(_os.path.dirname(__file__), "assets", "agent76-new-buy.webp")
+                if _os.path.exists(p):
+                    return open(p, "rb").read()
+                req = _u.Request(DEFAULT_BUY_IMAGE, headers={"User-Agent": "Agent76Bot/1.0"})
+                return _u.urlopen(req, timeout=30).read()
+            top = _fetch_image("top:default", _default_bytes)
         logo = _fetch_image(f"logo:{slot.get('logo_file_id')}",
                             lambda: groupbot.download_file(slot["logo_file_id"]))
         if top is None:
