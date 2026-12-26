@@ -6,6 +6,7 @@ import time
 import wallet, agent76_monitor as mon
 
 _cache = {}
+DEFAULT_BUY_IMAGE = "https://agent76.agent76ai.workers.dev/assets/agent76-new-buy.webp"
 DIAG = {"last_poll": None, "watching": [], "sent_total": 0, "last_error": None, "last_sent": None, "fresh": 0, "parsed_buys": 0, "below_min": 0, "send_fail": 0, "sigs": 0, "ad_shown": 0, "ad_capped_or_none": 0, "ad_last_reason": None}
 
 def parse_buy(tx, mint, exclude_owners=()):
@@ -174,6 +175,8 @@ def poll_once(state, api):
                     DIAG["below_min"] += 1
                     continue
                 media, mtype = grp.get("buy_media"), grp.get("buy_media_type")
+                if not media:
+                    media, mtype = DEFAULT_BUY_IMAGE, "photo"
                 if media and mtype in ("photo", "video", "animation"):
                     method = {"photo": "sendPhoto", "video": "sendVideo",
                               "animation": "sendAnimation"}[mtype]
@@ -183,6 +186,11 @@ def poll_once(state, api):
                 else:
                     r = api("sendMessage", {"chat_id": int(chat_id),
                                             "text": text, "parse_mode": "HTML",
+                                            "link_preview_options": {"is_disabled": True},
+                                            "reply_markup": buttons})
+                if not r.get("ok"):
+                    r = api("sendMessage", {"chat_id": int(chat_id), "text": text,
+                                            "parse_mode": "HTML",
                                             "link_preview_options": {"is_disabled": True},
                                             "reply_markup": buttons})
                 if not r.get("ok"):
