@@ -4,7 +4,8 @@ import json, os, hmac
 import sys
 sys.path.insert(0, os.path.dirname(__file__))
 from http.server import BaseHTTPRequestHandler, HTTPServer
-PROTECTED = ("/jupiter/quote", "/check", "/x/me", "/evmcheck", "/burn-post-queue")
+PROTECTED = ("/jupiter/quote", "/check", "/x/me", "/evmcheck", "/burn-post-queue",
+             "/reports.json", "/reports/fix")
 _trending_cache = {}
 _stats_cache = {}
 def authorized(headers, env=None):
@@ -85,6 +86,18 @@ class H(BaseHTTPRequestHandler):
                 "Access-Control-Allow-Origin": "*",
                 "Cache-Control": "public, max-age=30"})
             return
+        if self.path.startswith("/reports/count.json"):
+            import reports
+            self._json(200, reports.counts(), {
+                "Access-Control-Allow-Origin": "*",
+                "Cache-Control": "public, max-age=60"})
+            return
+        if self.path.startswith("/reports.json"):
+            import reports, urllib.parse
+            status = urllib.parse.parse_qs(
+                urllib.parse.urlparse(self.path).query).get("status", ["open"])[0]
+            self._json(200, reports.list_reports(status))
+            return
         if self.path.startswith("/burns.json"):
             import auto_burn
             self._json(200, auto_burn.public_ledger(), {
@@ -151,6 +164,17 @@ class H(BaseHTTPRequestHandler):
         self.send_header("Access-Control-Allow-Headers", "Content-Type")
         self.send_header("Content-Length", "0"); self.end_headers()
     def do_POST(self):
+        if self.path.startswith("/reports/fix"):
+            if not authorized(self.headers):
+                self._json(401, {"error": "unauthorized"}); return
+            import reports
+            n = int(self.headers.get("Content-Length", 0) or 0)
+            raw = self.rfile.read(min(n, 4096)) if n else b""
+            try: body = json.loads(raw or b"{}")
+            except Exception: body = {}
+            out = reports.mark_fixed(body.get("id", 0))
+            self._json(200 if out.get("ok") else 404, out)
+            return
         if self.path.startswith("/traffic/view"):
             import traffic
             n = int(self.headers.get("Content-Length", 0) or 0)
