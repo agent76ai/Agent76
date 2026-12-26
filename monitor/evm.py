@@ -153,7 +153,7 @@ def _poll_watch(chat_id, grp, watch, api, groups=None):
         except Exception as e:
             _slot = None; print("evm buy ad pick error", e, flush=True)
         import buyalerts as _ba2
-        _card_r = _ba2.send_card(int(chat_id), grp, text, buttons, _slot) if _slot else None
+        _card_r = _ba2.send_card(int(chat_id), grp, text, buttons, _slot)
         if _slot and not _card_r:
             text += _ads.slot_block(_slot)
             buttons = {"inline_keyboard": [_ads.slot_button_row(_slot)] + buttons["inline_keyboard"]}
