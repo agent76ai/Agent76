@@ -100,6 +100,7 @@ REPORT_BUTTON = {"inline_keyboard": [[
 HELP = """🤖 Agent 76 group bot
 /check <contract> — launch check (bundles, snipers, concentration, authorities)
 /report <problem> — report a bot/checker problem to the Agent 76 team
+/trial — founding groups: 14 days premium + free logo ad (first 20 groups, group admins)
 /rules /setrules <text> /welcome <text> /note <name> <text> /get <name>
 /filter <word> <reply> /block <word> /lock links|media|forwards /unlock <type>
 /warn /mute /unmute /kick /ban /unban (reply to user)
@@ -297,7 +298,7 @@ def handle(update):
                     import re as _re
                     send(cid, _re.sub(r"<[^>]+>", "", txt))
                 try:
-                    import ads as _ads; _ads.show(api, cid, g(cid))
+                    import ads as _ads; _ads.show(api, cid, g(cid), groups=state["groups"])
                 except Exception: pass
             except Exception as e:
                 state["last_check"] = {"ca": a, "send_ok": False, "error": str(e)}
@@ -386,7 +387,7 @@ def handle(update):
             risk_line = ("\nRugCheck risks: " + "; ".join(risks)) if risks else ""
             send(chat_id, f"🛰️ <a href=\"https://agent76.agent76ai.workers.dev\">Agent 76 check</a>\n{arg}\n{stamp}\n{name} (${symbol})\n{age_line}\nMarket cap: {money(mcap)}\nLiquidity ({pair_source}): {money(liq)}\nPrice: {price_line}\nCreator/insider: {pct(creator_pct)}\nTop-10: {pct(top10)}\n{bundle_line}\nWhy: {why}{risk_line}\nNot a guarantee. Not financial advice. DYOR.", parse_mode="HTML", link_preview_options={"is_disabled": True}, reply_markup=REPORT_BUTTON)
             try:
-                import ads as _ads; _ads.show(api, chat_id, grp)
+                import ads as _ads; _ads.show(api, chat_id, grp, groups=state["groups"])
             except Exception: pass
         except Exception as e: send(chat_id, f"Check failed: {e}")
     elif cmd == "/trending":
@@ -394,7 +395,7 @@ def handle(update):
         rows = [f"🔥 {a['name']} — {a['link']}" for grp2 in state["groups"].values()
                 for a in _ads.live_ads(grp2) if a.get("product") == "trending"]
         send(chat_id, "🔥 TRENDING (sponsored)\n" + ("\n".join(rows) or "No live trending slots. Buy: /trend"))
-        _ads.show(api, chat_id, grp)
+        _ads.show(api, chat_id, grp, groups=state["groups"])
     elif cmd == "/report":
         import reports as _reports
         report_text = (arg + " " + rest).strip()
@@ -507,6 +508,20 @@ def handle(update):
         grp["raid"] = {"link": arg, "post_id": pid, "start": start, "proofs": []}
         base = f" Starting: ❤️{start['likes']} 🔁{start['reposts']} 💬{start['replies']}" if start else " (metrics unverified)"
         send(chat_id, f"🏆 RAID STARTED: {arg}\nLike, repost, comment.{base}\nProof: /raidproof <your reply/quote link> — verified on X. Scores: /raidscore")
+    elif cmd == "/trial":
+        if chat.get("type") == "private":
+            send(chat_id, "🛰️ Founding trial is for groups: add @Agent76AIBot to your "
+                          "community, make it admin, then send /trial in the group. "
+                          "14 days premium + free logo ad, first 20 groups.")
+        elif not admin:
+            send(chat_id, "Group admins only — an admin sends /trial to claim the founding trial.")
+        else:
+            import trial as _trial
+            bot_admin = is_admin(chat_id, 9079086453)
+            count = (api("getChatMemberCount", {"chat_id": chat_id}).get("result"))
+            ok, msg = _trial.claim(state, grp, chat_id, uid, count, bot_admin)
+            send(chat_id, msg)
+            if ok: _save(force=True)
     elif cmd == "/premium":
         if grp["premium"]: send(chat_id, "Premium active ✅")
         else:
@@ -664,6 +679,8 @@ def handle(update):
             if not slot: send(chat_id, "Ad id not found. /adlist")
             elif cmd == "/adapprove" and slot.get("status") == "pending_approval":
                 slot["approved"] = True; slot["status"] = "live"
+                if slot.get("founding_trial"):
+                    slot["until"] = time.time() + 24 * 3600  # 24h starts at approval
                 import ads as _ads
                 if slot.get("product") == "trending":
                     _ads.announce_trending(api, slot)
@@ -679,7 +696,7 @@ def handle(update):
             for a in _ads.live_ads(grp2):
                 if a.get("product") == "trending": rows.append(f"🔥 {a['name']} — {a['link']}")
         send(chat_id, "🔥 TRENDING (sponsored)\n" + ("\n".join(rows) or "No live trending slots. Buy: /trend"))
-        _ads.show(api, chat_id, grp)
+        _ads.show(api, chat_id, grp, groups=state["groups"])
     elif cmd == "/setpremium":
         grp["premium"] = arg == "on"; send(chat_id, f"Premium {'active ✅' if grp['premium'] else 'off'}.")
     else: send(chat_id, HELP)
@@ -691,6 +708,13 @@ def sweep():
     """Scheduled broadcasts + captcha kick timer. Called every minute."""
     now = time.time()
     for chat_id, grp in list(state["groups"].items()):
+        if grp.get("trial_claimed_at") and grp.get("premium") \
+                and not grp.get("trial_warned") \
+                and 0 < grp.get("premium_until", 0) - now <= 2 * 86400:
+            grp["trial_warned"] = True
+            send(int(chat_id), "🛰️ Founding trial ends in about 2 days. "
+                               "Keep premium for 0.1 SOL / 30 days: /premium "
+                               "(SOL or ETH). Agent 76. No hype. Just checks.")
         due = [x for x in grp.get("scheduled", []) if x.get("at", 0) <= now]
         grp["scheduled"] = [x for x in grp.get("scheduled", []) if x.get("at", 0) > now]
         for x in due:
