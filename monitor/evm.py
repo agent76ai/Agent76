@@ -149,7 +149,7 @@ def _poll_watch(chat_id, grp, watch, api, groups=None):
             {"text": "🛰️ Check", "url": "https://t.me/Agent76AIBot"}]]}
         try:
             import ads as _ads
-            _slot = _ads.pick_capped(int(chat_id), grp, groups=groups)
+            _slot = _ads.pick_capped(int(chat_id), grp, groups=groups, cap=0)
         except Exception as e:
             _slot = None; print("evm buy ad pick error", e, flush=True)
         import buyalerts as _ba2
