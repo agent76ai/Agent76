@@ -440,3 +440,46 @@ class TestTraffic(unittest.TestCase):
         self.assertEqual({r["source"] for r in out["top_sources_7d"]},
                          {"X", "Telegram", "Direct / unknown"})
         self.assertEqual(len(out["daily"]), 14)
+
+
+class TestReports(unittest.TestCase):
+    def setUp(self):
+        import reports
+        reports._mem = []; reports._next_id[0] = 1; reports._tables_ready[0] = False
+        self._orig = reports._query
+        reports._query = lambda *a, **k: (_ for _ in ()).throw(RuntimeError("no d1"))
+    def tearDown(self):
+        import reports
+        reports._query = self._orig
+    def test_submit_rate_limit_fix_counts(self):
+        import reports, time
+        now = int(time.time())
+        out = reports.submit(111, "tester", 111, "private", "check showed wrong liquidity", now)
+        self.assertTrue(out["ok"]); self.assertEqual(out["id"], 1)
+        again = reports.submit(111, "tester", 111, "private", "another problem here", now + 60)
+        self.assertEqual(again["error"], "rate_limited")
+        self.assertEqual(reports.counts(), {"open": 1, "total": 1, "storage": "memory"})
+        self.assertTrue(reports.mark_fixed(1, now + 120)["ok"])
+        self.assertEqual(reports.counts()["open"], 0)
+        self.assertEqual(reports.list_reports("open")["reports"], [])
+    def test_bot_report_command_and_button(self):
+        import groupbot
+        sent = []
+        orig_send = groupbot.send
+        groupbot.send = lambda cid, text, **kw: sent.append((cid, text, kw)) or {"ok": True}
+        try:
+            groupbot.handle({"message": {"chat": {"id": 222, "type": "private"},
+                "from": {"id": 222, "username": "willtest", "first_name": "T"},
+                "text": "/start report", "message_id": 1}})
+            self.assertIn("Describe the problem", sent[-1][1])
+            groupbot.handle({"message": {"chat": {"id": 222, "type": "private"},
+                "from": {"id": 222, "username": "willtest", "first_name": "T"},
+                "text": "the checker hung on my contract", "message_id": 2}})
+            self.assertIn("Report #1 received", sent[-1][1])
+            groupbot.handle({"message": {"chat": {"id": 222, "type": "private"},
+                "from": {"id": 222, "username": "willtest", "first_name": "T"},
+                "text": "/help", "message_id": 3}})
+            self.assertIn("/report <problem>", sent[-1][1])
+            self.assertEqual(sent[-1][2]["reply_markup"], groupbot.REPORT_BUTTON)
+        finally:
+            groupbot.send = orig_send
