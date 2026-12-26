@@ -9,6 +9,20 @@ _cache = {}
 DEFAULT_BUY_IMAGE = "https://agent76.agent76ai.workers.dev/assets/agent76-new-buy.webp"
 _default_file_id = [None]  # learned from first sendPhoto; URL fetch per alert is slow
 _img_cache = {}
+_card_cache = {}
+def send_default_video(api, chat_id, text, buttons):
+    """Exact money-throw video on top, caption below. file_id cached."""
+    if _default_file_id[0]:
+        return api("sendVideo", {"chat_id": int(chat_id), "video": _default_file_id[0],
+                                 "caption": text, "parse_mode": "HTML",
+                                 "reply_markup": buttons})
+    import groupbot as _gb, os as _os
+    _vp = _os.path.join(_os.path.dirname(__file__), "assets", "buyvideo.mp4")
+    r = _gb.api_video_bytes(int(chat_id), open(_vp, "rb").read(), text, buttons)
+    _vid = (r.get("result") or {}).get("video") or {}
+    if _vid.get("file_id"):
+        _default_file_id[0] = _vid["file_id"]
+    return r
 def _fetch_image(key, loader):
     if key not in _img_cache:
         try:
@@ -24,6 +38,7 @@ def _fetch_image(key, loader):
 def send_card(chat_id, grp, text, buttons, slot):
     """Render + send the mockup-v2 card. Returns Telegram result or None to
     fall back to the embedded-text layout."""
+    return None  # classic layout at Will's order Dec 26: video top, caption below
     try:
         import groupbot, adcard, ads as _ads, urllib.request as _u
         media, mtype = grp.get("buy_media"), grp.get("buy_media_type")
@@ -50,7 +65,12 @@ def send_card(chat_id, grp, text, buttons, slot):
         if not media:  # default top = money-throw NEW BUY video (Will, Dec 26)
             btns = ({"inline_keyboard": [_ads.slot_button_row(slot)] + buttons["inline_keyboard"]}
                     if slot else buttons)
-            mp4 = adcard.render_mp4(lines, slot, logo)
+            _ck = (text, (slot or {}).get("id"), (slot or {}).get("name"))
+            mp4 = _card_cache.get(_ck)
+            if mp4 is None:
+                mp4 = adcard.render_mp4(lines, slot, logo)
+                if mp4:
+                    _card_cache.clear(); _card_cache[_ck] = mp4
             if mp4:
                 r = groupbot.api_video_bytes(chat_id, mp4, "", btns)
                 if r.get("ok"):
@@ -193,7 +213,7 @@ def poll_once(state, api):
     DIAG["watching"] = [{"mint": m[:8] + "…" + m[-4:], "groups": len(gs)} for m, gs in watchers.items()]
     for mint, groups in watchers.items():
         try:
-            sigs = wallet.rpc("getSignaturesForAddress", [mint, {"limit": 50}]) or []
+            sigs = wallet.rpc("getSignaturesForAddress", [mint, {"limit": 100}]) or []
             DIAG["sigs"] += len(sigs)
         except Exception as e:
             DIAG["last_error"] = f"signatures {mint[:8]}: {e}"[:200]
@@ -217,7 +237,7 @@ def poll_once(state, api):
             grp["last_sigs"][mint] = newest
             DIAG["fresh"] += len(fresh)
             if fresh:
-                per_group.append((chat_id, grp, list(reversed(fresh[:5]))))
+                per_group.append((chat_id, grp, list(reversed(fresh[:10]))))
         if not per_group:
             continue
         pair, pools = market(mint)
@@ -253,10 +273,10 @@ def poll_once(state, api):
                     text += _ads.slot_block(_slot)
                     buttons = {"inline_keyboard": [_ads.slot_button_row(_slot)] + buttons["inline_keyboard"]}
                 media, mtype = grp.get("buy_media"), grp.get("buy_media_type")
-                if not media:
-                    media, mtype = _default_file_id[0] or DEFAULT_BUY_IMAGE, "photo"
                 if _card_r:
                     r = _card_r
+                elif not media:
+                    r = send_default_video(api, chat_id, text, buttons)
                 elif media and mtype in ("photo", "video", "animation"):
                     method = {"photo": "sendPhoto", "video": "sendVideo",
                               "animation": "sendAnimation"}[mtype]
