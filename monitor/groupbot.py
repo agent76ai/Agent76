@@ -93,6 +93,35 @@ def api(method, payload):
         with urllib.request.urlopen(req, timeout=30) as r: return json.load(r)
     except Exception as e: return {"ok": False, "error": str(e)}
 def send(chat_id, text, **kw): return api("sendMessage", {"chat_id": chat_id, "text": text, **kw})
+def download_file(file_id):
+    """Telegram file_id -> bytes (for ad logos / custom buy media)."""
+    r = api("getFile", {"file_id": file_id})
+    path = ((r.get("result") or {}).get("file_path"))
+    if not path:
+        return None
+    with urllib.request.urlopen(f"https://api.telegram.org/file/bot{TOKEN}/{path}", timeout=30) as resp:
+        return resp.read()
+def api_photo_bytes(chat_id, jpeg, caption, buttons):
+    """sendPhoto with uploaded JPEG bytes (multipart)."""
+    import uuid
+    boundary = uuid.uuid4().hex
+    parts = []
+    def field(name, value):
+        parts.append(f"--{boundary}\r\nContent-Disposition: form-data; name=\"{name}\"\r\n\r\n{value}\r\n".encode())
+    field("chat_id", str(int(chat_id)))
+    if caption:
+        field("caption", caption); field("parse_mode", "HTML")
+    if buttons:
+        field("reply_markup", json.dumps(buttons))
+    parts.append(f"--{boundary}\r\nContent-Disposition: form-data; name=\"photo\"; filename=\"card.jpg\"\r\nContent-Type: image/jpeg\r\n\r\n".encode())
+    parts.append(jpeg); parts.append(f"\r\n--{boundary}--\r\n".encode())
+    req = urllib.request.Request(f"https://api.telegram.org/bot{TOKEN}/sendPhoto",
+        data=b"".join(parts), method="POST",
+        headers={"Content-Type": f"multipart/form-data; boundary={boundary}"})
+    try:
+        with urllib.request.urlopen(req, timeout=60) as r: return json.load(r)
+    except Exception as e:
+        return {"ok": False, "error": str(e)}
 def is_admin(chat_id, user_id):
     r = api("getChatMember", {"chat_id": chat_id, "user_id": user_id})
     return (r.get("result") or {}).get("status") in ("creator", "administrator")
