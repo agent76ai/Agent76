@@ -178,6 +178,12 @@ def poll_once(state, api):
                                             "reply_markup": buttons})
                 if r.get("ok"):
                     sent += 1
+                    try:
+                        import ads as _ads
+                        _ads.show_capped(api, int(chat_id), grp,
+                                         groups=state["groups"])
+                    except Exception as e:
+                        print("buy ad error", e, flush=True)
     return sent
 
 def loop(state, api, interval=15):
