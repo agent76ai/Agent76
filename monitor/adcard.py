@@ -120,3 +120,18 @@ def render_mp4(info_lines, slot, logo_img):
         if r.returncode != 0 or not os.path.exists(op):
             return None
         return open(op, "rb").read()
+
+def render_slot(slot, logo_img):
+    """Big sponsored slot image only: advertiser logo/name/link."""
+    img = Image.new("RGB", (W, 300), (24, 28, 40))
+    d = ImageDraw.Draw(img)
+    d.rounded_rectangle([10, 10, W - 10, 290], radius=22,
+                        fill=(38, 24, 54), outline=(255, 180, 60), width=5)
+    if logo_img is not None:
+        img.paste(logo_img.convert("RGB").resize((250, 250)), (30, 25))
+    d.text((306, 40), "— Sponsored —", font=_font(38, True), fill=(255, 200, 90))
+    d.text((306, 98), (slot.get("name") or "")[:26], font=_font(50, True), fill=(255, 255, 255))
+    link = re.sub(r"^https://", "", slot.get("link") or "")[:36]
+    d.text((306, 168), link, font=_font(38), fill=(140, 180, 255))
+    d.text((306, 228), "Tap Visit below", font=_font(30), fill=(200, 210, 230))
+    out = io.BytesIO(); img.save(out, "JPEG", quality=90); return out.getvalue()
