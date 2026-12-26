@@ -6,7 +6,7 @@ import time
 import wallet, agent76_monitor as mon
 
 _cache = {}
-DIAG = {"last_poll": None, "watching": [], "sent_total": 0, "last_error": None, "last_sent": None}
+DIAG = {"last_poll": None, "watching": [], "sent_total": 0, "last_error": None, "last_sent": None, "fresh": 0, "parsed_buys": 0, "below_min": 0, "send_fail": 0, "sigs": 0}
 
 def parse_buy(tx, mint, exclude_owners=()):
     if not tx or (tx.get("meta") or {}).get("err"):
@@ -119,10 +119,12 @@ def poll_once(state, api):
     for chat_id, grp in list(state["groups"].items()):
         for mint in (grp.get("tokens") or ([grp["token"]] if grp.get("token") else [])):
             watchers.setdefault(mint, []).append((chat_id, grp))
+    DIAG["fresh"] = DIAG["parsed_buys"] = DIAG["below_min"] = DIAG["sigs"] = 0
     DIAG["watching"] = [{"mint": m[:8] + "…" + m[-4:], "groups": len(gs)} for m, gs in watchers.items()]
     for mint, groups in watchers.items():
         try:
             sigs = wallet.rpc("getSignaturesForAddress", [mint, {"limit": 20}]) or []
+            DIAG["sigs"] += len(sigs)
         except Exception as e:
             DIAG["last_error"] = f"signatures {mint[:8]}: {e}"[:200]
             continue
@@ -143,6 +145,7 @@ def poll_once(state, api):
                 if not s.get("err"):
                     fresh.append(s.get("signature"))
             grp["last_sigs"][mint] = newest
+            DIAG["fresh"] += len(fresh)
             if fresh:
                 per_group.append((chat_id, grp, list(reversed(fresh[:10]))))
         if not per_group:
@@ -164,9 +167,11 @@ def poll_once(state, api):
                 buy = buy_cache[sig]
                 if not buy:
                     continue
+                DIAG["parsed_buys"] += 1
                 text, buttons, usd = alert_text(mint, sig, buy, pair,
                                                 grp.get('socials'))
                 if usd < float(grp.get("buy_min_usd") or 10):
+                    DIAG["below_min"] += 1
                     continue
                 media, mtype = grp.get("buy_media"), grp.get("buy_media_type")
                 if media and mtype in ("photo", "video", "animation"):
@@ -180,6 +185,8 @@ def poll_once(state, api):
                                             "text": text, "parse_mode": "HTML",
                                             "link_preview_options": {"is_disabled": True},
                                             "reply_markup": buttons})
+                if not r.get("ok"):
+                    DIAG["send_fail"] += 1; DIAG["last_error"] = f"send: {r}"[:200]
                 if r.get("ok"):
                     sent += 1; DIAG["sent_total"] += 1; DIAG["last_sent"] = int(time.time())
                     try:
