@@ -571,12 +571,12 @@ def handle(update):
                 {"text": "📊 Chart", "url": "https://dexscreener.com/solana/4fLuSiBTiMsJRmYqnY5sGuVsaDR7UwRt3cZTur4npump"},
                 {"text": "💵 Buy", "url": "https://jup.ag/swap/SOL-4fLuSiBTiMsJRmYqnY5sGuVsaDR7UwRt3cZTur4npump"},
                 {"text": "🛰️ Check", "url": "https://t.me/Agent76AIBot"}]]}
-            grp2 = dict(grp); grp2.pop("buy_media", None); grp2.pop("buy_media_type", None)
-            r = _ba.send_card(chat_id, grp2, text, buttons, slot)
-            if r:
+            r = _ba.send_default_video(api, chat_id, text, None)
+            if r.get("ok"):
+                _ba.send_ad_slot(api, chat_id, slot, buttons)
                 _ba.DIAG["card_shown"] += 1
             else:
-                send(chat_id, f"Card failed: {_ba.DIAG.get('card_error')}")
+                send(chat_id, f"Test failed: {r}")
     elif cmd == "/myid":
         send(chat_id, f"Your Telegram ID: {uid}")
     elif cmd == "/trial":
