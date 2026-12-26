@@ -579,3 +579,23 @@ class TestGroupSeesAdsTest(unittest.TestCase):
         api = lambda m, p: calls.append((m, p)) or {"ok": True}
         self.assertTrue(ads.show_capped(api, -1, grp, groups, now))
         self.assertEqual(len(calls), 1)
+
+class EmbeddedAdSlotTest(unittest.TestCase):
+    def test_pick_capped_rules_and_block(self):
+        import ads, time
+        now = time.time()
+        slot = ads.new_slot("ad", "", now + 3600, "trial--1")
+        slot.update(approved=True, status="live", logo_file_id="logo",
+                    name="Founding <b>", link="https://t.me/founding")
+        groups = {"-1": {"ads": [slot]}, "-2": {"ads": []},
+                  "-3": {"ads": [], "premium": True},
+                  "-4": {"ads": [], "premium": True, "trial_test": True}}
+        self.assertIsNone(ads.pick_capped(-1, groups["-1"], groups, now))       # own
+        picked = ads.pick_capped(-2, groups["-2"], groups, now)
+        self.assertIs(picked, slot)
+        self.assertIsNone(ads.pick_capped(-2, groups["-2"], groups, now + 60))  # capped
+        self.assertIsNone(ads.pick_capped(-3, groups["-3"], groups, now))       # premium
+        self.assertIs(ads.pick_capped(-4, groups["-4"], groups, now), slot)     # test sees all
+        block = ads.slot_block(slot)
+        self.assertIn("Sponsored", block); self.assertIn("&lt;b&gt;", block)
+        self.assertEqual(ads.slot_button_row(slot)[0]["url"], "https://t.me/founding")
