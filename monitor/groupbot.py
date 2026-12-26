@@ -60,6 +60,7 @@ def _load():
             for k, v in saved.items():
                 if k in ("locks", "federation_bans", "approved"): grp[k] = set(v)
                 elif k in ("warns", "raid_scores", "invites"): grp[k] = defaultdict(int, {int(a): b for a, b in v.items()})
+                elif k == "last_ad_at": pass  # buy-ad cap resets on restart; stale /check stamps must not block
                 else: grp[k] = v
     except Exception: pass
 DEFAULT_RULES = """🛰️ GROUP RULES
