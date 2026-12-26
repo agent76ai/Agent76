@@ -10,12 +10,30 @@ DEFAULT_BUY_IMAGE = "https://agent76.agent76ai.workers.dev/assets/agent76-new-bu
 _default_file_id = [None]  # learned from first sendPhoto; URL fetch per alert is slow
 _img_cache = {}
 _card_cache = {}
+_slot_cache = {}
+def send_ad_slot(api, chat_id, slot, buttons):
+    """Second message: big sponsored slot image + Visit/Chart/Buy/Check."""
+    import groupbot, adcard, ads as _ads
+    btns = {"inline_keyboard": [_ads.slot_button_row(slot)] + buttons["inline_keyboard"]}
+    key = (slot.get("id"), slot.get("name"), slot.get("link"), slot.get("logo_file_id"))
+    jpeg = _slot_cache.get(key)
+    if jpeg is None:
+        logo = _fetch_image(f"logo:{slot.get('logo_file_id')}",
+                            lambda: groupbot.download_file(slot["logo_file_id"]))
+        jpeg = adcard.render_slot(slot, logo)
+        _slot_cache.clear(); _slot_cache[key] = jpeg
+    r = groupbot.api_photo_bytes(int(chat_id), jpeg, "", btns)
+    if r.get("ok"):
+        return r
+    return api("sendMessage", {"chat_id": int(chat_id), "text": _ads.slot_block(slot).strip(),
+                               "parse_mode": "HTML", "reply_markup": btns})
 def send_default_video(api, chat_id, text, buttons):
     """Exact money-throw video on top, caption below. file_id cached."""
     if _default_file_id[0]:
-        return api("sendVideo", {"chat_id": int(chat_id), "video": _default_file_id[0],
-                                 "caption": text, "parse_mode": "HTML",
-                                 "reply_markup": buttons})
+        payload = {"chat_id": int(chat_id), "video": _default_file_id[0],
+                   "caption": text, "parse_mode": "HTML"}
+        if buttons: payload["reply_markup"] = buttons
+        return api("sendVideo", payload)
     import groupbot as _gb, os as _os
     _vp = _os.path.join(_os.path.dirname(__file__), "assets", "buyvideo.mp4")
     r = _gb.api_video_bytes(int(chat_id), open(_vp, "rb").read(), text, buttons)
@@ -268,21 +286,19 @@ def poll_once(state, api):
                     _slot = _ads.pick_capped(int(chat_id), grp, groups=state["groups"], cap=0)  # ad on every buy (Will, Dec 26)
                 except Exception as e:
                     _slot = None; print("buy ad pick error", e, flush=True)
-                _card_r = send_card(int(chat_id), grp, text, buttons, _slot)  # card only, always
-                if _slot and not _card_r:
-                    text += _ads.slot_block(_slot)
-                    buttons = {"inline_keyboard": [_ads.slot_button_row(_slot)] + buttons["inline_keyboard"]}
+                _card_r = None
+                _first_buttons = None if _slot else buttons
                 media, mtype = grp.get("buy_media"), grp.get("buy_media_type")
                 if _card_r:
                     r = _card_r
                 elif not media:
-                    r = send_default_video(api, chat_id, text, buttons)
+                    r = send_default_video(api, chat_id, text, _first_buttons)
                 elif media and mtype in ("photo", "video", "animation"):
                     method = {"photo": "sendPhoto", "video": "sendVideo",
                               "animation": "sendAnimation"}[mtype]
                     r = api(method, {"chat_id": int(chat_id), mtype: media,
                                      "caption": text, "parse_mode": "HTML",
-                                     "reply_markup": buttons})
+                                     "reply_markup": _first_buttons})
                 else:
                     r = api("sendMessage", {"chat_id": int(chat_id),
                                             "text": text, "parse_mode": "HTML",
@@ -292,9 +308,11 @@ def poll_once(state, api):
                     r = api("sendMessage", {"chat_id": int(chat_id), "text": text,
                                             "parse_mode": "HTML",
                                             "link_preview_options": {"is_disabled": True},
-                                            "reply_markup": buttons})
+                                            "reply_markup": _first_buttons})
                 if not r.get("ok"):
                     DIAG["send_fail"] += 1; DIAG["last_error"] = f"send: {r}"[:200]
+                if r.get("ok") and _slot:
+                    send_ad_slot(api, chat_id, _slot, buttons)
                 if r.get("ok"):
                     sent += 1; DIAG["sent_total"] += 1; DIAG["last_sent"] = int(time.time())
                     photos = (r.get("result") or {}).get("photo") or []
