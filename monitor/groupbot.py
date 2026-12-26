@@ -543,6 +543,29 @@ def handle(update):
         grp["raid"] = {"link": arg, "post_id": pid, "start": start, "proofs": []}
         base = f" Starting: ❤️{start['likes']} 🔁{start['reposts']} 💬{start['replies']}" if start else " (metrics unverified)"
         send(chat_id, f"🏆 RAID STARTED: {arg}\nLike, repost, comment.{base}\nProof: /raidproof <your reply/quote link> — verified on X. Scores: /raidscore")
+    elif cmd == "/testcard":
+        # Owner / Agent 76 Test groups: render one sample buy card now.
+        import os as _os, ads as _ads, buyalerts as _ba
+        if str(uid) != str(_os.environ.get("AD_OWNER_ID") or "") and not grp.get("trial_test"):
+            send(chat_id, "Owner / test groups only.")
+        else:
+            slot = next((a for g2 in state["groups"].values() for a in _ads.live_ads(g2)), None)
+            if not slot:
+                slot = {"name": "Agent 76 Test", "link": "https://t.me/agent76ai", "logo_file_id": None}
+            text = ("🛰️ NEW | Freenet BUY!\nby @Agent76AIBot\n\n"
+                    "💰 0.2500 SOL ($14.50)\n🪙 Freenet 111,111 (Tx)\n"
+                    "👛 Buyer holds 222,222 (Wallet)\n📈 MCap: $104,810\n"
+                    "💧 Liquidity (top pair): $23,683\n"
+                    "🔎 Contract: <code>4fLuSiBTiMsJRmYqnY5sGuVsaDR7UwRt3cZTur4npump</code>")
+            buttons = {"inline_keyboard": [[
+                {"text": "📊 Chart", "url": "https://dexscreener.com/solana/4fLuSiBTiMsJRmYqnY5sGuVsaDR7UwRt3cZTur4npump"},
+                {"text": "💵 Buy", "url": "https://jup.ag/swap/SOL-4fLuSiBTiMsJRmYqnY5sGuVsaDR7UwRt3cZTur4npump"},
+                {"text": "🛰️ Check", "url": "https://t.me/Agent76AIBot"}]]}
+            r = _ba.send_card(chat_id, grp, text, buttons, slot)
+            if r:
+                _ba.DIAG["card_shown"] += 1
+            else:
+                send(chat_id, f"Card failed: {_ba.DIAG.get('card_error')}")
     elif cmd == "/myid":
         send(chat_id, f"Your Telegram ID: {uid}")
     elif cmd == "/trial":
