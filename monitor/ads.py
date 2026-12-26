@@ -65,14 +65,21 @@ def show(api, chat_id, grp, now=None, groups=None, record=False):
     if record:
         grp["last_ad_at"] = now or time.time()
     return True
+LAST_REASON = [None]
 def show_capped(api, chat_id, grp, groups=None, now=None, cap=600):
     """Sponsored logo under buy alerts: max 1 per group per cap seconds
     (/check ads do not consume the buy-alert cap). Premium ad-free,
     never the advertiser's own group (enforced in show)."""
     now = time.time() if now is None else now
     if now - float(grp.get("last_ad_at") or 0) < cap:
+        LAST_REASON[0] = "capped"
         return False
-    return show(api, chat_id, grp, now=now, groups=groups, record=True)
+    if grp.get("premium"):
+        LAST_REASON[0] = "premium"
+        return False
+    ok = show(api, chat_id, grp, now=now, groups=groups, record=True)
+    LAST_REASON[0] = "shown" if ok else "no_live_network_ad"
+    return ok
 CHANNEL_ID = -1005954004112
 def trending_public(groups, now=None):
     """Live approved trending slots, web-safe fields only (no logo file_id)."""
