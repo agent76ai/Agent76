@@ -31,15 +31,17 @@ def plain_lines(html_text):
 
 def render(top_img, info_lines, slot, logo_img):
     """top_img/logo_img: PIL images. slot: {name, link}. Returns JPEG bytes."""
-    top_h = 700
+    top_h = 780
     info_h = 54 + 44 * len(info_lines)
     ad_h = 300
     H = top_h + info_h + ad_h + 36
     img = Image.new("RGB", (W, H), (13, 17, 28))
     d = ImageDraw.Draw(img)
-    # fit whole top art into W x top_h (no crop: NEW BUY banner stays visible)
-    top = top_img.convert("RGB").resize((W, top_h))
-    img.paste(top, (0, 0))
+    # contain whole top art in W x top_h, letterboxed: nothing cut off
+    top = top_img.convert("RGB")
+    scale = min(W / top.width, top_h / top.height)
+    top = top.resize((int(top.width * scale), int(top.height * scale)))
+    img.paste(top, ((W - top.width) // 2, (top_h - top.height) // 2))
     y = top_h + 18
     for i, line in enumerate(info_lines):
         if i == 0:
