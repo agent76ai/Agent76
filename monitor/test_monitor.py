@@ -414,3 +414,29 @@ class TestBurnTikTokQueue(unittest.TestCase):
     def test_queue_endpoint_protected(self):
         import server
         self.assertTrue("/burn-post-queue".startswith(server.PROTECTED))
+
+
+class TestTraffic(unittest.TestCase):
+    def setUp(self):
+        import traffic
+        traffic._mem = {"days": {}, "visitors": {}, "refs": {}}
+        traffic._tables_ready[0] = False
+        self._orig = traffic._query
+        traffic._query = lambda *a, **k: (_ for _ in ()).throw(RuntimeError("no d1"))
+    def tearDown(self):
+        import traffic
+        traffic._query = self._orig
+    def test_counts_views_visitors_sources_bots_excluded(self):
+        import traffic, time
+        now = time.time()
+        self.assertTrue(traffic.record("1.2.3.4", "Mozilla/5.0", "https://x.com/a", "/", now)["counted"])
+        self.assertTrue(traffic.record("1.2.3.4", "Mozilla/5.0", "https://t.me/agent76ai", "/", now)["counted"])
+        self.assertTrue(traffic.record("5.6.7.8", "Mozilla/5.0", "", "/", now)["counted"])
+        self.assertFalse(traffic.record("9.9.9.9", "Googlebot/2.1", "", "/", now)["counted"])
+        out = traffic.public(now)
+        self.assertEqual(out["today"], {"views": 3, "visitors": 2})
+        self.assertEqual(out["total"], {"views": 3, "visitors": 2})
+        self.assertEqual(out["last_7_days"]["views"], 3)
+        self.assertEqual({r["source"] for r in out["top_sources_7d"]},
+                         {"X", "Telegram", "Direct / unknown"})
+        self.assertEqual(len(out["daily"]), 14)
