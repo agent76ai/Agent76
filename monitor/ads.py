@@ -47,11 +47,16 @@ def caption(slot):
 def button(slot):
     return {"inline_keyboard": [[{"text": f"Visit {slot['name']}"[:60],
                                   "url": slot["link"]}]]}
-def show(api, chat_id, grp, now=None):
-    """Display one approved sponsored logo ad. Premium groups see no ads."""
+def show(api, chat_id, grp, now=None, groups=None):
+    """Display one approved sponsored logo ad from the network (never the
+    viewer's own group). Premium groups see no ads."""
     if grp.get("premium"):
         return False
-    ads = live_ads(grp, now)
+    if groups:
+        ads = [a for cid, other in groups.items() if str(cid) != str(chat_id)
+               for a in live_ads(other, now)]
+    else:
+        ads = live_ads(grp, now)
     if not ads:
         return False
     slot = ads[int(now or time.time()) // 60 % len(ads)]
