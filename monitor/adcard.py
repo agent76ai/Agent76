@@ -96,3 +96,27 @@ def render_gif(info_lines, slot, logo_img):
     frames[0].save(out, "GIF", save_all=True, append_images=frames[1:],
                    duration=333, loop=0, optimize=True)
     return out.getvalue()
+
+def render_mp4(info_lines, slot, logo_img):
+    """Smooth card video: real money-throw MP4 on top, info+ad below.
+    Returns MP4 bytes, or None if ffmpeg/video unavailable."""
+    import shutil, subprocess, tempfile
+    video = os.path.join(_HERE, "assets", "buyvideo.mp4")
+    if not shutil.which("ffmpeg") or not os.path.exists(video):
+        return None
+    card = Image.open(io.BytesIO(render(Image.new("RGB", (900, 780), (13, 17, 28)),
+                                        info_lines, slot, logo_img))).convert("RGB")
+    lower = card.crop((0, 780, W, card.height))
+    lower = lower.resize((640, int(lower.height * 640 / W) // 2 * 2))
+    with tempfile.TemporaryDirectory() as td:
+        lp, op = os.path.join(td, "lower.png"), os.path.join(td, "card.mp4")
+        lower.save(lp)
+        cmd = ["ffmpeg", "-y", "-v", "error", "-i", video, "-i", lp,
+               "-filter_complex",
+               "[0:v]scale=640:640,fps=24[top];[top][1:v]vstack=inputs=2,format=yuv420p[v]",
+               "-map", "[v]", "-t", "6", "-c:v", "libx264", "-preset", "veryfast",
+               "-crf", "26", "-movflags", "+faststart", op]
+        r = subprocess.run(cmd, capture_output=True, timeout=60)
+        if r.returncode != 0 or not os.path.exists(op):
+            return None
+        return open(op, "rb").read()
