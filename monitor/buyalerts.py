@@ -175,6 +175,14 @@ def poll_once(state, api):
                 if usd < float(grp.get("buy_min_usd") or 10):
                     DIAG["below_min"] += 1
                     continue
+                try:
+                    import ads as _ads
+                    _slot = _ads.pick_capped(int(chat_id), grp, groups=state["groups"])
+                except Exception as e:
+                    _slot = None; print("buy ad pick error", e, flush=True)
+                if _slot:
+                    text += _ads.slot_block(_slot)
+                    buttons = {"inline_keyboard": [_ads.slot_button_row(_slot)] + buttons["inline_keyboard"]}
                 media, mtype = grp.get("buy_media"), grp.get("buy_media_type")
                 if not media:
                     media, mtype = _default_file_id[0] or DEFAULT_BUY_IMAGE, "photo"
@@ -201,16 +209,11 @@ def poll_once(state, api):
                     photos = (r.get("result") or {}).get("photo") or []
                     if photos and media == DEFAULT_BUY_IMAGE:
                         _default_file_id[0] = photos[-1].get("file_id")
-                    try:
-                        import ads as _ads
-                        if _ads.show_capped(api, int(chat_id), grp,
-                                            groups=state["groups"]):
-                            DIAG["ad_shown"] += 1
-                        else:
-                            DIAG["ad_capped_or_none"] += 1
-                        DIAG["ad_last_reason"] = _ads.LAST_REASON[0]
-                    except Exception as e:
-                        print("buy ad error", e, flush=True)
+                    if _slot:
+                        DIAG["ad_shown"] += 1
+                    else:
+                        DIAG["ad_capped_or_none"] += 1
+                    DIAG["ad_last_reason"] = _ads.LAST_REASON[0]
     return sent
 
 def loop(state, api, interval=15):
