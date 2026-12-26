@@ -508,6 +508,8 @@ def handle(update):
         grp["raid"] = {"link": arg, "post_id": pid, "start": start, "proofs": []}
         base = f" Starting: ❤️{start['likes']} 🔁{start['reposts']} 💬{start['replies']}" if start else " (metrics unverified)"
         send(chat_id, f"🏆 RAID STARTED: {arg}\nLike, repost, comment.{base}\nProof: /raidproof <your reply/quote link> — verified on X. Scores: /raidscore")
+    elif cmd == "/myid":
+        send(chat_id, f"Your Telegram ID: {uid}")
     elif cmd == "/trial":
         if chat.get("type") == "private":
             send(chat_id, "🛰️ Founding trial is for groups: add @Agent76AIBot to your "
@@ -519,7 +521,8 @@ def handle(update):
             import trial as _trial
             bot_admin = is_admin(chat_id, 9079086453)
             count = (api("getChatMemberCount", {"chat_id": chat_id}).get("result"))
-            ok, msg = _trial.claim(state, grp, chat_id, uid, count, bot_admin)
+            test_grp = "agent 76 test" in (chat.get("title") or "").lower()
+            ok, msg = _trial.claim(state, grp, chat_id, uid, count, bot_admin, test=test_grp)
             send(chat_id, msg)
             if ok: _save(force=True)
     elif cmd == "/premium":
