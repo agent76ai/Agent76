@@ -6,6 +6,7 @@ import time
 import wallet, agent76_monitor as mon
 
 _cache = {}
+DIAG = {"last_poll": None, "watching": [], "sent_total": 0, "last_error": None, "last_sent": None}
 
 def parse_buy(tx, mint, exclude_owners=()):
     if not tx or (tx.get("meta") or {}).get("err"):
@@ -113,14 +114,17 @@ def poll_once(state, api):
     out to every group watching it. Per-group last_sigs/socials/min-buy/media
     preserved. Returns alerts sent."""
     sent = 0
+    DIAG["last_poll"] = int(time.time())
     watchers = {}
     for chat_id, grp in list(state["groups"].items()):
         for mint in (grp.get("tokens") or ([grp["token"]] if grp.get("token") else [])):
             watchers.setdefault(mint, []).append((chat_id, grp))
+    DIAG["watching"] = [{"mint": m[:8] + "…" + m[-4:], "groups": len(gs)} for m, gs in watchers.items()]
     for mint, groups in watchers.items():
         try:
             sigs = wallet.rpc("getSignaturesForAddress", [mint, {"limit": 20}]) or []
-        except Exception:
+        except Exception as e:
+            DIAG["last_error"] = f"signatures {mint[:8]}: {e}"[:200]
             continue
         if not sigs:
             continue
@@ -177,7 +181,7 @@ def poll_once(state, api):
                                             "link_preview_options": {"is_disabled": True},
                                             "reply_markup": buttons})
                 if r.get("ok"):
-                    sent += 1
+                    sent += 1; DIAG["sent_total"] += 1; DIAG["last_sent"] = int(time.time())
                     try:
                         import ads as _ads
                         _ads.show_capped(api, int(chat_id), grp,
