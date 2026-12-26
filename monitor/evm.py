@@ -100,11 +100,11 @@ def poll_buys(state, api):
     sent = 0
     for chat_id, grp in list(state["groups"].items()):
         for watch in grp.get("evm_tokens") or []:
-            try: sent += _poll_watch(chat_id, grp, watch, api)
+            try: sent += _poll_watch(chat_id, grp, watch, api, state["groups"])
             except Exception as e: print("evm buy poll", e, flush=True)
     return sent
 
-def _poll_watch(chat_id, grp, watch, api):
+def _poll_watch(chat_id, grp, watch, api, groups=None):
     chain, contract = watch["chain"], watch["contract"]
     latest = int(rpc(chain, "eth_blockNumber", []), 16)
     if not watch.get("last_block"):
@@ -156,7 +156,13 @@ def _poll_watch(chat_id, grp, watch, api):
             r = api("sendMessage", {"chat_id": int(chat_id), "text": text, "parse_mode": "HTML",
                                     "link_preview_options": {"is_disabled": True},
                                     "reply_markup": buttons})
-        if r.get("ok"): sent += 1
+        if r.get("ok"):
+            sent += 1
+            try:
+                import ads as _ads
+                _ads.show_capped(api, int(chat_id), grp, groups=groups)
+            except Exception as e:
+                print("evm buy ad error", e, flush=True)
     return sent
 
 def make_invoice(state, chat_id, product, chain, detail=""):
