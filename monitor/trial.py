@@ -51,6 +51,8 @@ def claim(state, grp, chat_id, uid, member_count, bot_is_admin, now=None):
     left = CAP - claimed_count(state)
     return True, (
         f"🛰️ FOUNDING TRIAL ACTIVE — {DAYS} days premium free.\n"
+        f"Why free? We want founding groups to test the bot and put it through "
+        f"the ringer before our token launch, so we know what to fix before we go live.\n"
         f"No ads in this group, higher limits, scheduled broadcasts. "
         f"Ends automatically in {DAYS} days; keep it for 0.1 SOL / 30 days with /premium.\n\n"
         f"🎁 Free logo ad included: send your logo photo with caption\n"
