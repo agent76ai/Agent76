@@ -8,6 +8,45 @@ import wallet, agent76_monitor as mon
 _cache = {}
 DEFAULT_BUY_IMAGE = "https://agent76.agent76ai.workers.dev/assets/agent76-new-buy.webp"
 _default_file_id = [None]  # learned from first sendPhoto; URL fetch per alert is slow
+_img_cache = {}
+def _fetch_image(key, loader):
+    if key not in _img_cache:
+        try:
+            import io as _io
+            from PIL import Image as _Image
+            data = loader()
+            _img_cache[key] = _Image.open(_io.BytesIO(data)).convert("RGB") if data else None
+        except Exception as e:
+            print("image fetch error", key, e, flush=True)
+            _img_cache[key] = None
+    return _img_cache[key]
+def send_card(chat_id, grp, text, buttons, slot):
+    """Render + send the mockup-v2 card. Returns Telegram result or None to
+    fall back to the embedded-text layout."""
+    try:
+        import groupbot, adcard, ads as _ads, urllib.request as _u
+        media, mtype = grp.get("buy_media"), grp.get("buy_media_type")
+        if media and mtype != "photo":
+            return None  # custom video/GIF keeps the classic layout
+        if media:
+            top = _fetch_image(f"top:{media}", lambda: groupbot.download_file(media))
+        else:
+            top = _fetch_image("top:default",
+                               lambda: _u.urlopen(DEFAULT_BUY_IMAGE, timeout=30).read())
+        logo = _fetch_image(f"logo:{slot.get('logo_file_id')}",
+                            lambda: groupbot.download_file(slot["logo_file_id"]))
+        if top is None:
+            return None
+        jpeg = adcard.render(top, adcard.plain_lines(text), slot, logo)
+        import re as _re
+        m = _re.search(r"Contract: <code>([^<]+)</code>", text)
+        caption = f"Contract: <code>{m.group(1)}</code>" if m else ""
+        btns = {"inline_keyboard": [_ads.slot_button_row(slot)] + buttons["inline_keyboard"]}
+        r = groupbot.api_photo_bytes(chat_id, jpeg, caption, btns)
+        return r if r.get("ok") else None
+    except Exception as e:
+        print("card send error", e, flush=True)
+        return None
 DIAG = {"last_poll": None, "watching": [], "sent_total": 0, "last_error": None, "last_sent": None, "fresh": 0, "parsed_buys": 0, "below_min": 0, "send_fail": 0, "sigs": 0, "ad_shown": 0, "ad_capped_or_none": 0, "ad_last_reason": None}
 
 def parse_buy(tx, mint, exclude_owners=()):
@@ -180,13 +219,16 @@ def poll_once(state, api):
                     _slot = _ads.pick_capped(int(chat_id), grp, groups=state["groups"])
                 except Exception as e:
                     _slot = None; print("buy ad pick error", e, flush=True)
-                if _slot:
+                _card_r = send_card(int(chat_id), grp, text, buttons, _slot) if _slot else None
+                if _slot and not _card_r:
                     text += _ads.slot_block(_slot)
                     buttons = {"inline_keyboard": [_ads.slot_button_row(_slot)] + buttons["inline_keyboard"]}
                 media, mtype = grp.get("buy_media"), grp.get("buy_media_type")
                 if not media:
                     media, mtype = _default_file_id[0] or DEFAULT_BUY_IMAGE, "photo"
-                if media and mtype in ("photo", "video", "animation"):
+                if _card_r:
+                    r = _card_r
+                elif media and mtype in ("photo", "video", "animation"):
                     method = {"photo": "sendPhoto", "video": "sendVideo",
                               "animation": "sendAnimation"}[mtype]
                     r = api(method, {"chat_id": int(chat_id), mtype: media,
