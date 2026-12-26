@@ -565,3 +565,17 @@ class CheckAdDoesNotBlockBuyAdTest(unittest.TestCase):
         self.assertTrue(ads.show_capped(api, -2, groups["-2"], groups, now + 30))  # buy ad
         self.assertFalse(ads.show_capped(api, -2, groups["-2"], groups, now + 90)) # capped
         self.assertEqual(len(calls), 2)
+
+class TestGroupSeesAdsTest(unittest.TestCase):
+    def test_trial_test_group_sees_own_ad_despite_premium(self):
+        import ads, time
+        now = time.time()
+        slot = ads.new_slot("ad", "", now + 3600, "trial--1")
+        slot.update(approved=True, status="live", logo_file_id="logo",
+                    name="Founding", link="https://t.me/founding")
+        grp = {"ads": [slot], "premium": True, "trial_test": True}
+        groups = {"-1": grp}
+        calls = []
+        api = lambda m, p: calls.append((m, p)) or {"ok": True}
+        self.assertTrue(ads.show_capped(api, -1, grp, groups, now))
+        self.assertEqual(len(calls), 1)
