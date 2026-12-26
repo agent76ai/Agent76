@@ -108,3 +108,31 @@ def announce_trending(api, slot, now=None):
         slot["channel_message_id"] = (r.get("result") or {}).get("message_id")
         return True
     return False
+
+def pick_capped(chat_id, grp, groups=None, now=None, cap=600):
+    """Pick a sponsored slot to embed inside a buy alert (between info and
+    buttons). Max 1 per group per cap seconds; premium ad-free; never own
+    group; Agent 76 Test groups see everything. Records cap on pick."""
+    now = time.time() if now is None else now
+    if now - float(grp.get("last_ad_at") or 0) < cap:
+        LAST_REASON[0] = "capped"; return None
+    test_grp = bool(grp.get("trial_test"))
+    if grp.get("premium") and not test_grp:
+        LAST_REASON[0] = "premium"; return None
+    if groups:
+        pool = [a for cid, other in groups.items()
+                if test_grp or str(cid) != str(chat_id)
+                for a in live_ads(other, now)]
+    else:
+        pool = live_ads(grp, now)
+    if not pool:
+        LAST_REASON[0] = "no_live_network_ad"; return None
+    grp["last_ad_at"] = now
+    LAST_REASON[0] = "shown"
+    return pool[int(now) // 60 % len(pool)]
+def slot_block(slot):
+    import html as _h
+    return (f"\n\n— Sponsored —\n<b>{_h.escape(slot['name'])}</b>\n"
+            f'<a href="{slot["link"]}">{slot["link"]}</a>')
+def slot_button_row(slot):
+    return [{"text": f"📣 Visit {slot['name']}"[:60], "url": slot["link"]}]
