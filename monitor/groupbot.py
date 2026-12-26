@@ -101,6 +101,9 @@ def download_file(file_id):
         return None
     with urllib.request.urlopen(f"https://api.telegram.org/file/bot{TOKEN}/{path}", timeout=30) as resp:
         return resp.read()
+def api_video_bytes(chat_id, mp4, caption, buttons):
+    return _api_media_bytes("sendVideo", "video", "card.mp4", "video/mp4",
+                            chat_id, mp4, caption, buttons)
 def api_animation_bytes(chat_id, gif, caption, buttons):
     return _api_media_bytes("sendAnimation", "animation", "card.gif", "image/gif",
                             chat_id, gif, caption, buttons)
