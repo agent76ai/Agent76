@@ -71,3 +71,28 @@ def render(top_img, info_lines, slot, logo_img):
     out = io.BytesIO()
     img.save(out, "JPEG", quality=88)
     return out.getvalue()
+
+def render_gif(info_lines, slot, logo_img):
+    """Animated card: money-throw video on top, info + sponsored slot below.
+    Frames bundled in assets/buyvideo (3fps, 10s). Returns GIF bytes or None."""
+    import glob
+    paths = sorted(glob.glob(os.path.join(_HERE, "assets", "buyvideo", "frame-*.jpg")))
+    if not paths:
+        return None
+    # static lower section from the normal card render
+    card = Image.open(io.BytesIO(render(Image.new("RGB", (900, 780), (13, 17, 28)),
+                                        info_lines, slot, logo_img))).convert("RGB")
+    lower = card.crop((0, 780, W, card.height))
+    frames = []
+    for p in paths[::2]:  # 15 frames, 5s loop
+        top = Image.open(p).convert("RGB")
+        scale = min(W / top.width, 780 / top.height)
+        top = top.resize((int(top.width * scale), int(top.height * scale)))
+        frame = Image.new("RGB", (W, 780 + lower.height), (13, 17, 28))
+        frame.paste(top, ((W - top.width) // 2, (780 - top.height) // 2))
+        frame.paste(lower, (0, 780))
+        frames.append(frame.resize((480, int(frame.height * 480 / W))).quantize(colors=128))
+    out = io.BytesIO()
+    frames[0].save(out, "GIF", save_all=True, append_images=frames[1:],
+                   duration=333, loop=0, optimize=True)
+    return out.getvalue()
