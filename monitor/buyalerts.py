@@ -7,6 +7,7 @@ import wallet, agent76_monitor as mon
 
 _cache = {}
 DEFAULT_BUY_IMAGE = "https://agent76.agent76ai.workers.dev/assets/agent76-new-buy.webp"
+_default_file_id = [None]  # learned from first sendPhoto; URL fetch per alert is slow
 DIAG = {"last_poll": None, "watching": [], "sent_total": 0, "last_error": None, "last_sent": None, "fresh": 0, "parsed_buys": 0, "below_min": 0, "send_fail": 0, "sigs": 0, "ad_shown": 0, "ad_capped_or_none": 0, "ad_last_reason": None}
 
 def parse_buy(tx, mint, exclude_owners=()):
@@ -124,7 +125,7 @@ def poll_once(state, api):
     DIAG["watching"] = [{"mint": m[:8] + "…" + m[-4:], "groups": len(gs)} for m, gs in watchers.items()]
     for mint, groups in watchers.items():
         try:
-            sigs = wallet.rpc("getSignaturesForAddress", [mint, {"limit": 20}]) or []
+            sigs = wallet.rpc("getSignaturesForAddress", [mint, {"limit": 50}]) or []
             DIAG["sigs"] += len(sigs)
         except Exception as e:
             DIAG["last_error"] = f"signatures {mint[:8]}: {e}"[:200]
@@ -148,7 +149,7 @@ def poll_once(state, api):
             grp["last_sigs"][mint] = newest
             DIAG["fresh"] += len(fresh)
             if fresh:
-                per_group.append((chat_id, grp, list(reversed(fresh[:10]))))
+                per_group.append((chat_id, grp, list(reversed(fresh[:5]))))
         if not per_group:
             continue
         pair, pools = market(mint)
@@ -176,7 +177,7 @@ def poll_once(state, api):
                     continue
                 media, mtype = grp.get("buy_media"), grp.get("buy_media_type")
                 if not media:
-                    media, mtype = DEFAULT_BUY_IMAGE, "photo"
+                    media, mtype = _default_file_id[0] or DEFAULT_BUY_IMAGE, "photo"
                 if media and mtype in ("photo", "video", "animation"):
                     method = {"photo": "sendPhoto", "video": "sendVideo",
                               "animation": "sendAnimation"}[mtype]
@@ -197,6 +198,9 @@ def poll_once(state, api):
                     DIAG["send_fail"] += 1; DIAG["last_error"] = f"send: {r}"[:200]
                 if r.get("ok"):
                     sent += 1; DIAG["sent_total"] += 1; DIAG["last_sent"] = int(time.time())
+                    photos = (r.get("result") or {}).get("photo") or []
+                    if photos and media == DEFAULT_BUY_IMAGE:
+                        _default_file_id[0] = photos[-1].get("file_id")
                     try:
                         import ads as _ads
                         if _ads.show_capped(api, int(chat_id), grp,
