@@ -87,6 +87,7 @@ def g(chat_id):
 _load()
 def api(method, payload):
     if not TOKEN: return {"ok": False, "error": "TG_BOT_TOKEN not set"}
+    payload = {k: v for k, v in payload.items() if v is not None}
     req = urllib.request.Request(f"https://api.telegram.org/bot{TOKEN}/{method}",
         data=json.dumps(payload).encode(), headers={"Content-Type": "application/json"})
     try:
