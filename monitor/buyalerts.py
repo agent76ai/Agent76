@@ -6,7 +6,7 @@ import time
 import wallet, agent76_monitor as mon
 
 _cache = {}
-DIAG = {"last_poll": None, "watching": [], "sent_total": 0, "last_error": None, "last_sent": None, "fresh": 0, "parsed_buys": 0, "below_min": 0, "send_fail": 0, "sigs": 0}
+DIAG = {"last_poll": None, "watching": [], "sent_total": 0, "last_error": None, "last_sent": None, "fresh": 0, "parsed_buys": 0, "below_min": 0, "send_fail": 0, "sigs": 0, "ad_shown": 0, "ad_capped_or_none": 0}
 
 def parse_buy(tx, mint, exclude_owners=()):
     if not tx or (tx.get("meta") or {}).get("err"):
@@ -191,8 +191,11 @@ def poll_once(state, api):
                     sent += 1; DIAG["sent_total"] += 1; DIAG["last_sent"] = int(time.time())
                     try:
                         import ads as _ads
-                        _ads.show_capped(api, int(chat_id), grp,
-                                         groups=state["groups"])
+                        if _ads.show_capped(api, int(chat_id), grp,
+                                            groups=state["groups"]):
+                            DIAG["ad_shown"] += 1
+                        else:
+                            DIAG["ad_capped_or_none"] += 1
                     except Exception as e:
                         print("buy ad error", e, flush=True)
     return sent
