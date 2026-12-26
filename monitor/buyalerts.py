@@ -46,9 +46,7 @@ def send_card(chat_id, grp, text, buttons, slot):
             DIAG["card_error"] = "top image fetch failed"
             return None
         jpeg = adcard.render(top, adcard.plain_lines(text), slot, logo)
-        import re as _re
-        m = _re.search(r"Contract: <code>([^<]+)</code>", text)
-        caption = f"Contract: <code>{m.group(1)}</code>" if m else ""
+        caption = ""  # contract already in card info above the ad (Will, Dec 26)
         btns = {"inline_keyboard": [_ads.slot_button_row(slot)] + buttons["inline_keyboard"]}
         r = groupbot.api_photo_bytes(chat_id, jpeg, caption, btns)
         if not r.get("ok"):
