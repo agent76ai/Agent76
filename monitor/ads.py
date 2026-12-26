@@ -50,10 +50,12 @@ def button(slot):
 def show(api, chat_id, grp, now=None, groups=None, record=False):
     """Display one approved sponsored logo ad from the network (never the
     viewer's own group). Premium groups see no ads."""
-    if grp.get("premium"):
+    test_grp = bool(grp.get("trial_test"))  # Agent 76 Test groups see everything
+    if grp.get("premium") and not test_grp:
         return False
     if groups:
-        ads = [a for cid, other in groups.items() if str(cid) != str(chat_id)
+        ads = [a for cid, other in groups.items()
+               if test_grp or str(cid) != str(chat_id)
                for a in live_ads(other, now)]
     else:
         ads = live_ads(grp, now)
@@ -74,7 +76,7 @@ def show_capped(api, chat_id, grp, groups=None, now=None, cap=600):
     if now - float(grp.get("last_ad_at") or 0) < cap:
         LAST_REASON[0] = "capped"
         return False
-    if grp.get("premium"):
+    if grp.get("premium") and not grp.get("trial_test"):
         LAST_REASON[0] = "premium"
         return False
     ok = show(api, chat_id, grp, now=now, groups=groups, record=True)
