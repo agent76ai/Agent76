@@ -95,8 +95,11 @@ def send(chat_id, text, **kw): return api("sendMessage", {"chat_id": chat_id, "t
 def is_admin(chat_id, user_id):
     r = api("getChatMember", {"chat_id": chat_id, "user_id": user_id})
     return (r.get("result") or {}).get("status") in ("creator", "administrator")
+REPORT_BUTTON = {"inline_keyboard": [[
+    {"text": "⚠️ Report a problem", "url": "https://t.me/Agent76AIBot?start=report"}]]}
 HELP = """🤖 Agent 76 group bot
 /check <contract> — launch check (bundles, snipers, concentration, authorities)
+/report <problem> — report a bot/checker problem to the Agent 76 team
 /rules /setrules <text> /welcome <text> /note <name> <text> /get <name>
 /filter <word> <reply> /block <word> /lock links|media|forwards /unlock <type>
 /warn /mute /unmute /kick /ban /unban (reply to user)
@@ -255,7 +258,13 @@ def handle(update):
         state["pending"][(chat_id, uid)] = cmd; send(chat_id, PROMPTS[cmd]); return {"ok": True}
     admin = is_admin(chat_id, uid) if chat.get("type") != "private" else True
     target = ((msg.get("reply_to_message") or {}).get("from") or {}).get("id")
-    if cmd == "/help" or cmd == "/start": send(chat_id, HELP)
+    if cmd == "/start" and arg == "report":
+        state["pending"][(chat_id, uid)] = "/report"
+        send(chat_id, "⚠️ Describe the problem in your next message — what you did, "
+                      "what the bot showed, and the contract address if it's about a check. "
+                      "Never send your seed phrase or private key.")
+    elif cmd == "/help" or cmd == "/start":
+        send(chat_id, HELP, reply_markup=REPORT_BUTTON)
     elif cmd == "/verify":
         pending = grp["unverified"].get(str(uid)) or {}
         if pending.get("answer") and arg != pending["answer"]:
@@ -281,7 +290,8 @@ def handle(update):
         def _run(cid=chat_id, a=arg):
             try:
                 txt = evm.check(a)
-                r = send(cid, txt, parse_mode="HTML", link_preview_options={"is_disabled": True})
+                r = send(cid, txt, parse_mode="HTML", link_preview_options={"is_disabled": True},
+                         reply_markup=REPORT_BUTTON)
                 state["last_check"] = {"ca": a, "send_ok": bool(r.get("ok")), "error": r.get("error")}
                 if not r.get("ok"):
                     import re as _re
@@ -374,7 +384,7 @@ def handle(update):
             if missing and not reasons: why += " | not measured: " + ", ".join(missing)
             risks = ch.get("risks") or []
             risk_line = ("\nRugCheck risks: " + "; ".join(risks)) if risks else ""
-            send(chat_id, f"🛰️ <a href=\"https://agent76.agent76ai.workers.dev\">Agent 76 check</a>\n{arg}\n{stamp}\n{name} (${symbol})\n{age_line}\nMarket cap: {money(mcap)}\nLiquidity ({pair_source}): {money(liq)}\nPrice: {price_line}\nCreator/insider: {pct(creator_pct)}\nTop-10: {pct(top10)}\n{bundle_line}\nWhy: {why}{risk_line}\nNot a guarantee. Not financial advice. DYOR.", parse_mode="HTML", link_preview_options={"is_disabled": True})
+            send(chat_id, f"🛰️ <a href=\"https://agent76.agent76ai.workers.dev\">Agent 76 check</a>\n{arg}\n{stamp}\n{name} (${symbol})\n{age_line}\nMarket cap: {money(mcap)}\nLiquidity ({pair_source}): {money(liq)}\nPrice: {price_line}\nCreator/insider: {pct(creator_pct)}\nTop-10: {pct(top10)}\n{bundle_line}\nWhy: {why}{risk_line}\nNot a guarantee. Not financial advice. DYOR.", parse_mode="HTML", link_preview_options={"is_disabled": True}, reply_markup=REPORT_BUTTON)
             try:
                 import ads as _ads; _ads.show(api, chat_id, grp)
             except Exception: pass
@@ -386,9 +396,47 @@ def handle(update):
         send(chat_id, "🔥 TRENDING (sponsored)\n" + ("\n".join(rows) or "No live trending slots. Buy: /trend"))
         _ads.show(api, chat_id, grp)
     elif cmd == "/report":
-        admins = [a for a in (api("getChatAdministrators", {"chat_id": chat_id}).get("result") or []) if isinstance(a, dict)]
-        tags = " ".join("@" + a["user"]["username"] for a in admins if a.get("user", {}).get("username"))
-        send(chat_id, f"🚨 Report from {user.get('first_name','member')}: {(arg + ' ' + rest).strip() or 'see replied message'} {tags}")
+        import reports as _reports
+        report_text = (arg + " " + rest).strip()
+        if not report_text and target:
+            # Rose-style: replying to a message with bare /report calls admins.
+            admins = [a for a in (api("getChatAdministrators", {"chat_id": chat_id}).get("result") or []) if isinstance(a, dict)]
+            tags = " ".join("@" + a["user"]["username"] for a in admins if a.get("user", {}).get("username"))
+            send(chat_id, f"🚨 Report from {user.get('first_name','member')}: see replied message {tags}")
+        elif not report_text:
+            state["pending"][(chat_id, uid)] = "/report"
+            send(chat_id, "⚠️ Describe the problem in your next message — what you did, "
+                          "what the bot showed, and the contract address if it's about a check. "
+                          "Never send your seed phrase or private key.")
+        else:
+            out = _reports.submit(uid, user.get("username"), chat_id,
+                                  chat.get("type"), report_text)
+            if out.get("ok"):
+                send(chat_id, f"✅ Report #{out['id']} received. Agent 76 will check it. "
+                              "Never send your seed phrase or private key to anyone.")
+            elif out.get("error") == "rate_limited":
+                send(chat_id, f"⏳ One report per hour — try again in about "
+                              f"{out.get('retry_in_mins', 60)} minutes.")
+            else:
+                send(chat_id, "⚠️ Tell me a little more: /report <what went wrong>")
+    elif cmd in ("/reports", "/fixreport"):
+        owner = os.environ.get("AD_OWNER_ID")
+        if not (owner and str(uid) == owner):
+            send(chat_id, "Owner only.")
+        else:
+            import reports as _reports
+            if cmd == "/fixreport":
+                out = _reports.mark_fixed(arg) if arg.isdigit() else {"ok": False}
+                send(chat_id, f"Report #{arg} marked fixed. ✅" if out.get("ok")
+                     else "Use /fixreport <id> from /reports.")
+            else:
+                rows = _reports.list_reports("open")["reports"]
+                if not rows:
+                    send(chat_id, "✅ No open problem reports.")
+                else:
+                    send(chat_id, "⚠️ Open problem reports\n" + "\n".join(
+                        f"#{r['id']} @{r.get('username') or r.get('user_id')}: "
+                        f"{str(r.get('text'))[:160]}" for r in rows[:20]))
     elif cmd == "/raidproof":
         raid = grp.get("raid") if isinstance(grp.get("raid"), dict) else None
         pid = _x_post_id(arg)
