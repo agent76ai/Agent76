@@ -47,7 +47,7 @@ def send_card(chat_id, grp, text, buttons, slot):
     except Exception as e:
         print("card send error", e, flush=True)
         return None
-DIAG = {"last_poll": None, "watching": [], "sent_total": 0, "last_error": None, "last_sent": None, "fresh": 0, "parsed_buys": 0, "below_min": 0, "send_fail": 0, "sigs": 0, "ad_shown": 0, "ad_capped_or_none": 0, "ad_last_reason": None}
+DIAG = {"last_poll": None, "watching": [], "sent_total": 0, "last_error": None, "last_sent": None, "fresh": 0, "parsed_buys": 0, "below_min": 0, "send_fail": 0, "sigs": 0, "ad_shown": 0, "ad_capped_or_none": 0, "ad_last_reason": None, "card_shown": 0, "card_fallback": 0}
 
 def parse_buy(tx, mint, exclude_owners=()):
     if not tx or (tx.get("meta") or {}).get("err"):
@@ -253,6 +253,7 @@ def poll_once(state, api):
                         _default_file_id[0] = photos[-1].get("file_id")
                     if _slot:
                         DIAG["ad_shown"] += 1
+                        DIAG["card_shown" if _card_r else "card_fallback"] += 1
                     else:
                         DIAG["ad_capped_or_none"] += 1
                     DIAG["ad_last_reason"] = _ads.LAST_REASON[0]
