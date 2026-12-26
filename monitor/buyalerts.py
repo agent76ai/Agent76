@@ -24,7 +24,6 @@ def _fetch_image(key, loader):
 def send_card(chat_id, grp, text, buttons, slot):
     """Render + send the mockup-v2 card. Returns Telegram result or None to
     fall back to the embedded-text layout."""
-    return None  # card layout retired at Will's order Dec 26: classic buybot layout
     try:
         import groupbot, adcard, ads as _ads, urllib.request as _u
         media, mtype = grp.get("buy_media"), grp.get("buy_media_type")
