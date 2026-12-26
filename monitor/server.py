@@ -110,6 +110,12 @@ class H(BaseHTTPRequestHandler):
             self._json(200, {"handle": auto_burn.TIKTOK_HANDLE,
                              "queue": auto_burn.tiktok_queue(st)})
             return
+        if self.path.startswith("/botusers.json"):
+            import groupbot
+            self._json(200, groupbot.bot_users(), {
+                "Access-Control-Allow-Origin": "*",
+                "Cache-Control": "public, max-age=60"})
+            return
         if self.path.startswith("/state/status"):
             import groupbot, daily_stats, auto_burn, reports, buyalerts, os as _os
             body=json.dumps({**groupbot.storage_status(),
