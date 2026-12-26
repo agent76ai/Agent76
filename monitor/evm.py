@@ -152,11 +152,8 @@ def _poll_watch(chat_id, grp, watch, api, groups=None):
             _slot = _ads.pick_capped(int(chat_id), grp, groups=groups, cap=0)
         except Exception as e:
             _slot = None; print("evm buy ad pick error", e, flush=True)
-        import buyalerts as _ba2
-        _card_r = _ba2.send_card(int(chat_id), grp, text, buttons, _slot)
-        if _slot and not _card_r:
-            text += _ads.slot_block(_slot)
-            buttons = {"inline_keyboard": [_ads.slot_button_row(_slot)] + buttons["inline_keyboard"]}
+        _card_r = None
+        _first_buttons = None if _slot else buttons
         media, mtype = grp.get("buy_media"), grp.get("buy_media_type")
         _default_video = not media
         if not media:
@@ -166,15 +163,18 @@ def _poll_watch(chat_id, grp, watch, api, groups=None):
             r = _card_r
         elif _default_video:
             import buyalerts as _ba3
-            r = _ba3.send_default_video(api, chat_id, text, buttons)
+            r = _ba3.send_default_video(api, chat_id, text, _first_buttons)
         elif media and mtype in ("photo", "video", "animation"):
             method = {"photo": "sendPhoto", "video": "sendVideo", "animation": "sendAnimation"}[mtype]
             r = api(method, {"chat_id": int(chat_id), mtype: media, "caption": text,
-                             "parse_mode": "HTML", "reply_markup": buttons})
+                             "parse_mode": "HTML", "reply_markup": _first_buttons})
         else:
             r = api("sendMessage", {"chat_id": int(chat_id), "text": text, "parse_mode": "HTML",
                                     "link_preview_options": {"is_disabled": True},
-                                    "reply_markup": buttons})
+                                    "reply_markup": _first_buttons})
+        if r.get("ok") and _slot:
+            import buyalerts as _ba4
+            _ba4.send_ad_slot(api, chat_id, _slot, buttons)
         if r.get("ok"):
             sent += 1
             pass
