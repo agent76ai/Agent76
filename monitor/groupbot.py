@@ -40,6 +40,17 @@ def _save(force=False):
             _d1.update(ok=False, error=str(e)[:200])
         with open(STATE_FILE, "w") as f: f.write(blob)
     except Exception: pass
+def bot_users():
+    """Dashboard counts: real groups only (negative chat ids), no names."""
+    import ads as _ads, reports as _reports
+    now = time.time()
+    groups = {cid: g for cid, g in state["groups"].items()
+              if str(cid).lstrip("-").isdigit() and int(cid) < 0}
+    premium = sum(1 for g in groups.values()
+                  if g.get("premium") and g.get("premium_until", 0) > now)
+    ads_live = sum(len(_ads.live_ads(g, now)) for g in groups.values())
+    return {"groups": len(groups), "premium_trial": premium,
+            "ads_live": ads_live, "open_reports": _reports.counts().get("open", 0)}
 def storage_status():
     return {"d1": bool(os.environ.get("CF_D1_TOKEN")), **_d1, "groups_now": len(state["groups"])}
 def _load():
