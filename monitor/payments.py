@@ -74,7 +74,7 @@ def activate(state, g, send, inv, tx, tx_url):
     inv["status"] = "paid"; inv["tx"] = tx; inv["paid_at"] = now
     grp = g(inv["chat_id"]); until = now + inv["duration"]
     if inv["product"] == "premium":
-        grp["premium"] = True
+        grp["premium"] = True; grp["premium_paid"] = True
         grp["premium_until"] = (grp["premium_until"] + inv["duration"]
             if grp.get("premium_until", 0) > now else until)
     elif inv["product"] in ("trending", "ad"):
@@ -92,7 +92,11 @@ def expire(state, send):
     now = time.time()
     for chat_id, grp in list(state["groups"].items()):
         if grp.get("premium") and grp.get("premium_until") and now > grp["premium_until"]:
-            grp["premium"] = False; send(int(chat_id), "Premium expired. Renew: /premium")
+            grp["premium"] = False
+            send(int(chat_id), "🛰️ Founding trial ended. Keep premium for "
+                               "0.1 SOL / 30 days: /premium (SOL or ETH). "
+                               "Agent 76. No hype. Just checks."
+                 if grp.get("trial_claimed_at") and not grp.get("premium_paid") else "Premium expired. Renew: /premium")
         if grp.get("trending") and grp.get("trending_until") and now > grp["trending_until"]:
             grp["trending"] = False
         grp["ads"] = [a for a in grp.get("ads", []) if not isinstance(a, dict) or a.get("until", now + 1) > now]
