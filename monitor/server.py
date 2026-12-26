@@ -77,6 +77,14 @@ class H(BaseHTTPRequestHandler):
                 "Access-Control-Allow-Origin": "*",
                 "Cache-Control": "public, max-age=60"})
             return
+        if self.path.startswith("/traffic.json"):
+            import traffic
+            try: out = traffic.public()
+            except Exception as e: out = {"error": str(e)}
+            self._json(200, out, {
+                "Access-Control-Allow-Origin": "*",
+                "Cache-Control": "public, max-age=30"})
+            return
         if self.path.startswith("/burns.json"):
             import auto_burn
             self._json(200, auto_burn.public_ledger(), {
@@ -136,7 +144,25 @@ class H(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
+    def do_OPTIONS(self):
+        self.send_response(204)
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.send_header("Access-Control-Allow-Methods", "POST, GET, OPTIONS")
+        self.send_header("Access-Control-Allow-Headers", "Content-Type")
+        self.send_header("Content-Length", "0"); self.end_headers()
     def do_POST(self):
+        if self.path.startswith("/traffic/view"):
+            import traffic
+            n = int(self.headers.get("Content-Length", 0) or 0)
+            raw = self.rfile.read(min(n, 4096)) if n else b""
+            try: body = json.loads(raw or b"{}")
+            except Exception: body = {}
+            ip = (self.headers.get("X-Forwarded-For") or "").split(",")[0].strip() \
+                or self.client_address[0]
+            out = traffic.record(ip, self.headers.get("User-Agent", ""),
+                                 body.get("ref", ""), body.get("path", "/"))
+            self._json(200, out, {"Access-Control-Allow-Origin": "*"})
+            return
         if self.path.startswith("/burn-post-queue/"):
             if not authorized(self.headers):
                 self._json(401, {"error": "unauthorized"}); return
