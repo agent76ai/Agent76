@@ -33,7 +33,7 @@ def render(top_img, info_lines, slot, logo_img):
     """top_img/logo_img: PIL images. slot: {name, link}. Returns JPEG bytes."""
     top_h = 780
     info_h = 54 + 44 * len(info_lines)
-    ad_h = 300
+    ad_h = 300 if slot else 0
     H = top_h + info_h + ad_h + 36
     img = Image.new("RGB", (W, H), (13, 17, 28))
     d = ImageDraw.Draw(img)
@@ -53,6 +53,8 @@ def render(top_img, info_lines, slot, logo_img):
         else:
             d.text((36, y), line[:52], font=_font(31), fill=(240, 244, 252))
         y += 44
+    if not slot:
+        out = io.BytesIO(); img.save(out, "JPEG", quality=88); return out.getvalue()
     y += 16
     d.rounded_rectangle([20, y, W - 20, y + ad_h], radius=22,
                         fill=(38, 24, 54), outline=(255, 180, 60), width=5)
