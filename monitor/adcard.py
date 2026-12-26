@@ -1,0 +1,69 @@
+"""Buy-alert card renderer: top art, buy info, big sponsored slot with the
+advertiser's logo/name/link — one image, mockup v2 layout (Will, Dec 26 2026).
+Buttons (Visit + Chart/Buy/Check) stay as Telegram inline buttons below."""
+import io, os, re
+from PIL import Image, ImageDraw, ImageFont
+
+_HERE = os.path.dirname(__file__)
+W = 900
+
+def _font(sz, bold=False):
+    name = "DejaVuSans-Bold.ttf" if bold else "DejaVuSans.ttf"
+    for base in (os.path.join(_HERE, "fonts"), "/usr/share/fonts/truetype/dejavu"):
+        p = os.path.join(base, name)
+        if os.path.exists(p):
+            return ImageFont.truetype(p, sz)
+    return ImageFont.load_default()
+
+def plain_lines(html_text):
+    """Alert HTML -> clean display lines (links keep their label)."""
+    t = re.sub(r'<a href="[^"]*">([^<]*)</a>', r"\1", html_text or "")
+    t = re.sub(r"</?(b|code|i)>", "", t)
+    t = t.replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">")
+    lines = []
+    for raw in t.split("\n"):
+        line = raw.strip()
+        # drop leading emoji/symbols the bundled font cannot render
+        line = re.sub(r"^[^\w$@|]+", "", line).strip()
+        if line:
+            lines.append(line)
+    return lines
+
+def render(top_img, info_lines, slot, logo_img):
+    """top_img/logo_img: PIL images. slot: {name, link}. Returns JPEG bytes."""
+    top_h = 700
+    info_h = 54 + 44 * len(info_lines)
+    ad_h = 300
+    H = top_h + info_h + ad_h + 36
+    img = Image.new("RGB", (W, H), (13, 17, 28))
+    d = ImageDraw.Draw(img)
+    # fit whole top art into W x top_h (no crop: NEW BUY banner stays visible)
+    top = top_img.convert("RGB").resize((W, top_h))
+    img.paste(top, (0, 0))
+    y = top_h + 18
+    for i, line in enumerate(info_lines):
+        if i == 0:
+            d.text((36, y), line[:52], font=_font(36, True), fill=(255, 255, 255))
+        elif line.startswith("by @"):
+            d.text((36, y), line[:52], font=_font(28), fill=(140, 180, 255))
+        elif line.startswith("Contract:"):
+            d.text((36, y), line[:58], font=_font(26), fill=(200, 210, 230))
+        else:
+            d.text((36, y), line[:52], font=_font(31), fill=(240, 244, 252))
+        y += 44
+    y += 16
+    d.rounded_rectangle([20, y, W - 20, y + ad_h], radius=22,
+                        fill=(38, 24, 54), outline=(255, 180, 60), width=5)
+    if logo_img is not None:
+        logo = logo_img.convert("RGB").resize((272, 272))
+        img.paste(logo, (36, y + 14))
+    tx = 336
+    d.text((tx, y + 34), "— Sponsored —", font=_font(38, True), fill=(255, 200, 90))
+    name = (slot.get("name") or "")[:24]
+    d.text((tx, y + 96), name, font=_font(54, True), fill=(255, 255, 255))
+    link = re.sub(r"^https://", "", slot.get("link") or "")[:34]
+    d.text((tx, y + 172), link, font=_font(38), fill=(140, 180, 255))
+    d.text((tx, y + 232), "Tap Visit below", font=_font(30), fill=(200, 210, 230))
+    out = io.BytesIO()
+    img.save(out, "JPEG", quality=88)
+    return out.getvalue()
