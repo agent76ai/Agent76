@@ -111,13 +111,14 @@ class H(BaseHTTPRequestHandler):
                              "queue": auto_burn.tiktok_queue(st)})
             return
         if self.path.startswith("/state/status"):
-            import groupbot, daily_stats, auto_burn, reports, os as _os
+            import groupbot, daily_stats, auto_burn, reports, buyalerts, os as _os
             body=json.dumps({**groupbot.storage_status(),
                 "reports": {**reports.counts(), "owner_set": bool(_os.environ.get("AD_OWNER_ID"))},
                 "daily_stats": {"enabled": daily_stats.active(), "interval_seconds": daily_stats.INTERVAL,
                                  "contract_set": bool(daily_stats.config()["contract"])},
                 "payment_split": {"sol_hot_pct": 70, "sol_vault_pct": 30, "eth_vault_pct": 100, "hot_wallet": "SOL only", "sweep": "daily 18:00 America/Chicago, keep 0.5 SOL",
                                   "bounty": {"daily_cap_sol": 0.05, "per_day": 1, "start_after_revenue_hours": 24}},
+                "buybot": buyalerts.DIAG,
                 "auto_burn": auto_burn.public_ledger()["auto_burn"]}).encode()
             self.send_response(200); self.send_header("Content-Type","application/json")
             self.send_header("Content-Length",str(len(body))); self.end_headers(); self.wfile.write(body); return
