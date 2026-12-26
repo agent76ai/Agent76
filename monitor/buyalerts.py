@@ -36,6 +36,7 @@ def send_card(chat_id, grp, text, buttons, slot):
         logo = _fetch_image(f"logo:{slot.get('logo_file_id')}",
                             lambda: groupbot.download_file(slot["logo_file_id"]))
         if top is None:
+            DIAG["card_error"] = "top image fetch failed"
             return None
         jpeg = adcard.render(top, adcard.plain_lines(text), slot, logo)
         import re as _re
@@ -43,11 +44,14 @@ def send_card(chat_id, grp, text, buttons, slot):
         caption = f"Contract: <code>{m.group(1)}</code>" if m else ""
         btns = {"inline_keyboard": [_ads.slot_button_row(slot)] + buttons["inline_keyboard"]}
         r = groupbot.api_photo_bytes(chat_id, jpeg, caption, btns)
+        if not r.get("ok"):
+            DIAG["card_error"] = f"sendPhoto: {r}"[:250]
         return r if r.get("ok") else None
     except Exception as e:
+        DIAG["card_error"] = f"{type(e).__name__}: {e}"[:250]
         print("card send error", e, flush=True)
         return None
-DIAG = {"last_poll": None, "watching": [], "sent_total": 0, "last_error": None, "last_sent": None, "fresh": 0, "parsed_buys": 0, "below_min": 0, "send_fail": 0, "sigs": 0, "ad_shown": 0, "ad_capped_or_none": 0, "ad_last_reason": None, "card_shown": 0, "card_fallback": 0}
+DIAG = {"last_poll": None, "watching": [], "sent_total": 0, "last_error": None, "last_sent": None, "fresh": 0, "parsed_buys": 0, "below_min": 0, "send_fail": 0, "sigs": 0, "ad_shown": 0, "ad_capped_or_none": 0, "ad_last_reason": None, "card_shown": 0, "card_fallback": 0, "card_error": None}
 
 def parse_buy(tx, mint, exclude_owners=()):
     if not tx or (tx.get("meta") or {}).get("err"):
