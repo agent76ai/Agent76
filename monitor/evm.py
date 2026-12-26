@@ -152,14 +152,18 @@ def _poll_watch(chat_id, grp, watch, api, groups=None):
             _slot = _ads.pick_capped(int(chat_id), grp, groups=groups)
         except Exception as e:
             _slot = None; print("evm buy ad pick error", e, flush=True)
-        if _slot:
+        import buyalerts as _ba2
+        _card_r = _ba2.send_card(int(chat_id), grp, text, buttons, _slot) if _slot else None
+        if _slot and not _card_r:
             text += _ads.slot_block(_slot)
             buttons = {"inline_keyboard": [_ads.slot_button_row(_slot)] + buttons["inline_keyboard"]}
         media, mtype = grp.get("buy_media"), grp.get("buy_media_type")
         if not media:
             import buyalerts as _ba
             media, mtype = _ba.DEFAULT_BUY_IMAGE, "photo"
-        if media and mtype in ("photo", "video", "animation"):
+        if _card_r:
+            r = _card_r
+        elif media and mtype in ("photo", "video", "animation"):
             method = {"photo": "sendPhoto", "video": "sendVideo", "animation": "sendAnimation"}[mtype]
             r = api(method, {"chat_id": int(chat_id), mtype: media, "caption": text,
                              "parse_mode": "HTML", "reply_markup": buttons})
