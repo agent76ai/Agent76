@@ -237,7 +237,7 @@ def poll_once(state, api):
                     continue
                 try:
                     import ads as _ads
-                    _slot = _ads.pick_capped(int(chat_id), grp, groups=state["groups"])
+                    _slot = _ads.pick_capped(int(chat_id), grp, groups=state["groups"], cap=0)  # ad on every buy (Will, Dec 26)
                 except Exception as e:
                     _slot = None; print("buy ad pick error", e, flush=True)
                 _card_r = send_card(int(chat_id), grp, text, buttons, _slot)  # card only, always
