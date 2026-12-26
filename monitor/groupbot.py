@@ -501,8 +501,13 @@ def handle(update):
         try: grp["buy_min_usd"] = float(arg); send(chat_id, f"Minimum buy alert: ${grp['buy_min_usd']:g}.")
         except ValueError: send(chat_id, "Send a number, e.g. /buymin 25")
     elif cmd == "/buymedia":
-        state["pending"][(chat_id, uid)] = "/buymedia"
-        send(chat_id, "Send the photo, video, or GIF for buy alerts:")
+        if arg.lower() in ("off", "default", "reset"):
+            grp["buy_media"], grp["buy_media_type"] = None, None
+            send(chat_id, "Buy alert image reset to the Agent 76 NEW BUY default.")
+        else:
+            state["pending"][(chat_id, uid)] = "/buymedia"
+            send(chat_id, "Send the photo, video, or GIF for your group's buy alerts "
+                          "(replaces the Agent 76 NEW BUY default; /buymedia off restores it):")
     elif cmd == "/raid":
         pid = _x_post_id(arg)
         start = _x_metrics(pid) if pid else None
