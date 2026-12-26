@@ -610,3 +610,11 @@ class AdCardTest(unittest.TestCase):
         self.assertEqual(lines[0], "NEW | Freenet BUY!")
         jpeg = adcard.render(top, lines, {"name": "Agent 76 Test", "link": "https://t.me/agent76ai"}, logo)
         self.assertTrue(jpeg[:2] == b"\xff\xd8" and len(jpeg) > 5000)
+
+class CardOnlyTest(unittest.TestCase):
+    def test_render_without_slot(self):
+        import adcard
+        from PIL import Image
+        jpeg = adcard.render(Image.new("RGB", (800, 800), (10, 10, 40)),
+                             ["NEW | Freenet BUY!", "MCap: $1"], None, None)
+        self.assertTrue(jpeg[:2] == b"\xff\xd8")
