@@ -599,3 +599,14 @@ class EmbeddedAdSlotTest(unittest.TestCase):
         block = ads.slot_block(slot)
         self.assertIn("Sponsored", block); self.assertIn("&lt;b&gt;", block)
         self.assertEqual(ads.slot_button_row(slot)[0]["url"], "https://t.me/founding")
+
+class AdCardTest(unittest.TestCase):
+    def test_render_card_jpeg(self):
+        import adcard
+        from PIL import Image
+        top = Image.new("RGB", (800, 800), (20, 20, 60))
+        logo = Image.new("RGB", (400, 400), (60, 20, 60))
+        lines = adcard.plain_lines("🛰️ NEW | Freenet BUY!\nby @Agent76AIBot\n💰 0.25 SOL ($14.50)\n🔎 Contract: <code>abc</code>")
+        self.assertEqual(lines[0], "NEW | Freenet BUY!")
+        jpeg = adcard.render(top, lines, {"name": "Agent 76 Test", "link": "https://t.me/agent76ai"}, logo)
+        self.assertTrue(jpeg[:2] == b"\xff\xd8" and len(jpeg) > 5000)
