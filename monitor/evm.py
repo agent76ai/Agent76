@@ -148,6 +148,9 @@ def _poll_watch(chat_id, grp, watch, api, groups=None):
             {"text": "📊 Chart", "url": f"https://dexscreener.com/{CHAINS[chain]['dex']}/{contract}"},
             {"text": "🛰️ Check", "url": "https://t.me/Agent76AIBot"}]]}
         media, mtype = grp.get("buy_media"), grp.get("buy_media_type")
+        if not media:
+            import buyalerts as _ba
+            media, mtype = _ba.DEFAULT_BUY_IMAGE, "photo"
         if media and mtype in ("photo", "video", "animation"):
             method = {"photo": "sendPhoto", "video": "sendVideo", "animation": "sendAnimation"}[mtype]
             r = api(method, {"chat_id": int(chat_id), mtype: media, "caption": text,
