@@ -49,8 +49,13 @@ def bot_users():
     premium = sum(1 for g in groups.values()
                   if g.get("premium") and g.get("premium_until", 0) > now)
     ads_live = sum(len(_ads.live_ads(g, now)) for g in groups.values())
+    paid = [i for i in state.get("invoices", []) if i.get("status") == "paid"]
+    sol = sum(i.get("lamports", 0) for i in paid if not i.get("chain")) / 1e9
+    eth = sum(i.get("wei", 0) for i in paid if i.get("chain") == "ethereum") / 1e18
     return {"groups": len(groups), "premium_trial": premium,
-            "ads_live": ads_live, "open_reports": _reports.counts().get("open", 0)}
+            "ads_live": ads_live, "open_reports": _reports.counts().get("open", 0),
+            "revenue_sol": round(sol, 9), "revenue_eth": round(eth, 9),
+            "paid_invoices": len(paid)}
 def storage_status():
     return {"d1": bool(os.environ.get("CF_D1_TOKEN")), **_d1, "groups_now": len(state["groups"])}
 def _load():
