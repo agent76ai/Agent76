@@ -147,6 +147,14 @@ def _poll_watch(chat_id, grp, watch, api, groups=None):
         buttons = {"inline_keyboard": [[
             {"text": "📊 Chart", "url": f"https://dexscreener.com/{CHAINS[chain]['dex']}/{contract}"},
             {"text": "🛰️ Check", "url": "https://t.me/Agent76AIBot"}]]}
+        try:
+            import ads as _ads
+            _slot = _ads.pick_capped(int(chat_id), grp, groups=groups)
+        except Exception as e:
+            _slot = None; print("evm buy ad pick error", e, flush=True)
+        if _slot:
+            text += _ads.slot_block(_slot)
+            buttons = {"inline_keyboard": [_ads.slot_button_row(_slot)] + buttons["inline_keyboard"]}
         media, mtype = grp.get("buy_media"), grp.get("buy_media_type")
         if not media:
             import buyalerts as _ba
@@ -161,11 +169,7 @@ def _poll_watch(chat_id, grp, watch, api, groups=None):
                                     "reply_markup": buttons})
         if r.get("ok"):
             sent += 1
-            try:
-                import ads as _ads
-                _ads.show_capped(api, int(chat_id), grp, groups=groups)
-            except Exception as e:
-                print("evm buy ad error", e, flush=True)
+            pass
     return sent
 
 def make_invoice(state, chat_id, product, chain, detail=""):
