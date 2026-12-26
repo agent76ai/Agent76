@@ -48,6 +48,14 @@ def send_card(chat_id, grp, text, buttons, slot):
             return None
         lines = adcard.plain_lines(text)
         if not media:  # default top = money-throw NEW BUY video (Will, Dec 26)
+            btns = ({"inline_keyboard": [_ads.slot_button_row(slot)] + buttons["inline_keyboard"]}
+                    if slot else buttons)
+            mp4 = adcard.render_mp4(lines, slot, logo)
+            if mp4:
+                r = groupbot.api_video_bytes(chat_id, mp4, "", btns)
+                if r.get("ok"):
+                    return r
+                DIAG["card_error"] = f"sendVideo: {r}"[:250]
             gif = adcard.render_gif(lines, slot, logo)
             if gif:
                 btns = ({"inline_keyboard": [_ads.slot_button_row(slot)] + buttons["inline_keyboard"]}
