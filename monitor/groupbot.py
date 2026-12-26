@@ -414,6 +414,11 @@ def handle(update):
             if out.get("ok"):
                 send(chat_id, f"✅ Report #{out['id']} received. Agent 76 will check it. "
                               "Never send your seed phrase or private key to anyone.")
+                owner = os.environ.get("AD_OWNER_ID")
+                if owner and str(uid) != owner:
+                    send(int(owner), f"⚠️ New problem report #{out['id']} from "
+                                     f"@{user.get('username') or uid} ({chat.get('type')}): "
+                                     f"{report_text[:300]}\nList: /reports — close: /fixreport {out['id']}")
             elif out.get("error") == "rate_limited":
                 send(chat_id, f"⏳ One report per hour — try again in about "
                               f"{out.get('retry_in_mins', 60)} minutes.")
