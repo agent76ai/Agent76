@@ -158,11 +158,15 @@ def _poll_watch(chat_id, grp, watch, api, groups=None):
             text += _ads.slot_block(_slot)
             buttons = {"inline_keyboard": [_ads.slot_button_row(_slot)] + buttons["inline_keyboard"]}
         media, mtype = grp.get("buy_media"), grp.get("buy_media_type")
+        _default_video = not media
         if not media:
             import buyalerts as _ba
-            media, mtype = _ba.DEFAULT_BUY_IMAGE, "photo"
+            media, mtype = None, "video"
         if _card_r:
             r = _card_r
+        elif _default_video:
+            import buyalerts as _ba3
+            r = _ba3.send_default_video(api, chat_id, text, buttons)
         elif media and mtype in ("photo", "video", "animation"):
             method = {"photo": "sendPhoto", "video": "sendVideo", "animation": "sendAnimation"}[mtype]
             r = api(method, {"chat_id": int(chat_id), mtype: media, "caption": text,
