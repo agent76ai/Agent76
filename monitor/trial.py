@@ -14,10 +14,11 @@ LOGO_HOURS = 24
 
 def claimed_count(state):
     return sum(1 for grp in state.get("groups", {}).values()
-               if isinstance(grp, dict) and grp.get("trial_claimed_at"))
+               if isinstance(grp, dict) and grp.get("trial_claimed_at")
+               and not grp.get("trial_test"))
 
 
-def claim(state, grp, chat_id, uid, member_count, bot_is_admin, now=None):
+def claim(state, grp, chat_id, uid, member_count, bot_is_admin, now=None, test=False):
     """Try to grant the trial. Returns (ok, message). Mutates grp on success."""
     now = now or time.time()
     if grp.get("trial_claimed_at"):
@@ -26,15 +27,15 @@ def claim(state, grp, chat_id, uid, member_count, bot_is_admin, now=None):
         return False, "Premium is already active in this group — no trial needed. ✅"
     for other in state.get("groups", {}).values():
         if isinstance(other, dict) and other.get("trial_owner") == uid \
-                and other is not grp:
+                and other is not grp and not other.get("trial_test") and not test:
             return False, "You already claimed a founding trial for another group. One per owner."
-    if claimed_count(state) >= CAP:
+    if not test and claimed_count(state) >= CAP:
         return False, (f"All {CAP} founding trial spots are taken. "
                        "Premium is 0.1 SOL / 30 days: /premium")
     if not bot_is_admin:
         return False, ("Make @Agent76AIBot an admin in this group first, "
                        "then send /trial again.")
-    if member_count is not None and member_count < MIN_MEMBERS:
+    if not test and member_count is not None and member_count < MIN_MEMBERS:
         return False, (f"Founding trial is for real communities — this group needs "
                        f"at least {MIN_MEMBERS} members (now {member_count}). "
                        "Grow it and send /trial again.")
@@ -43,6 +44,7 @@ def claim(state, grp, chat_id, uid, member_count, bot_is_admin, now=None):
     grp["trial_claimed_at"] = now
     grp["trial_owner"] = uid
     grp["trial_warned"] = False
+    grp["trial_test"] = bool(test)
     import ads as _ads
     slot = _ads.new_slot("ad", "Founding trial free logo ad",
                          now + DAYS * 86400, f"trial-{chat_id}")
