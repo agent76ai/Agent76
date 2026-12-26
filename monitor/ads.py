@@ -62,7 +62,16 @@ def show(api, chat_id, grp, now=None, groups=None):
     slot = ads[int(now or time.time()) // 60 % len(ads)]
     api("sendPhoto", {"chat_id": chat_id, "photo": slot["logo_file_id"],
                       "caption": caption(slot), "reply_markup": button(slot)})
+    grp["last_ad_at"] = now or time.time()
     return True
+def show_capped(api, chat_id, grp, groups=None, now=None, cap=600):
+    """Sponsored logo under buy alerts: max 1 per group per cap seconds
+    (shared with /check ads via grp['last_ad_at']). Premium ad-free,
+    never the advertiser's own group (enforced in show)."""
+    now = time.time() if now is None else now
+    if now - float(grp.get("last_ad_at") or 0) < cap:
+        return False
+    return show(api, chat_id, grp, now=now, groups=groups)
 CHANNEL_ID = -1005954004112
 def trending_public(groups, now=None):
     """Live approved trending slots, web-safe fields only (no logo file_id)."""
