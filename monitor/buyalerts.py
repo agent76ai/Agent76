@@ -40,14 +40,16 @@ def send_card(chat_id, grp, text, buttons, slot):
                 req = _u.Request(DEFAULT_BUY_IMAGE, headers={"User-Agent": "Agent76Bot/1.0"})
                 return _u.urlopen(req, timeout=30).read()
             top = _fetch_image("top:default", _default_bytes)
-        logo = _fetch_image(f"logo:{slot.get('logo_file_id')}",
+        logo = (_fetch_image(f"logo:{slot.get('logo_file_id')}",
                             lambda: groupbot.download_file(slot["logo_file_id"]))
+                if slot else None)
         if top is None:
             DIAG["card_error"] = "top image fetch failed"
             return None
         jpeg = adcard.render(top, adcard.plain_lines(text), slot, logo)
         caption = ""  # contract already in card info above the ad (Will, Dec 26)
-        btns = {"inline_keyboard": [_ads.slot_button_row(slot)] + buttons["inline_keyboard"]}
+        btns = ({"inline_keyboard": [_ads.slot_button_row(slot)] + buttons["inline_keyboard"]}
+                if slot else buttons)
         r = groupbot.api_photo_bytes(chat_id, jpeg, caption, btns)
         if not r.get("ok"):
             DIAG["card_error"] = f"sendPhoto: {r}"[:250]
@@ -228,7 +230,7 @@ def poll_once(state, api):
                     _slot = _ads.pick_capped(int(chat_id), grp, groups=state["groups"])
                 except Exception as e:
                     _slot = None; print("buy ad pick error", e, flush=True)
-                _card_r = send_card(int(chat_id), grp, text, buttons, _slot) if _slot else None
+                _card_r = send_card(int(chat_id), grp, text, buttons, _slot)  # card only, always
                 if _slot and not _card_r:
                     text += _ads.slot_block(_slot)
                     buttons = {"inline_keyboard": [_ads.slot_button_row(_slot)] + buttons["inline_keyboard"]}
