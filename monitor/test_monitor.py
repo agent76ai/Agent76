@@ -548,3 +548,18 @@ class BuyAlertAdCapTest(unittest.TestCase):
         self.assertFalse(ads.show_capped(api, -1, groups["-1"], groups, now + 5000))
         self.assertFalse(ads.show_capped(api, -2, {"ads": [], "premium": True}, groups, now + 5000))
         self.assertEqual(len(calls), 2)
+
+class CheckAdDoesNotBlockBuyAdTest(unittest.TestCase):
+    def test_check_then_buy_both_show(self):
+        import ads, time
+        now = time.time()
+        slot = ads.new_slot("ad", "", now + 3600, "trial--1")
+        slot.update(approved=True, status="live", logo_file_id="logo",
+                    name="Founding", link="https://t.me/founding")
+        groups = {"-1": {"ads": [slot]}, "-2": {"ads": []}}
+        calls = []
+        api = lambda m, p: calls.append((m, p)) or {"ok": True}
+        self.assertTrue(ads.show(api, -2, groups["-2"], now, groups))       # /check ad
+        self.assertTrue(ads.show_capped(api, -2, groups["-2"], groups, now + 30))  # buy ad
+        self.assertFalse(ads.show_capped(api, -2, groups["-2"], groups, now + 90)) # capped
+        self.assertEqual(len(calls), 2)
