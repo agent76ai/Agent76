@@ -46,7 +46,17 @@ def send_card(chat_id, grp, text, buttons, slot):
         if top is None:
             DIAG["card_error"] = "top image fetch failed"
             return None
-        jpeg = adcard.render(top, adcard.plain_lines(text), slot, logo)
+        lines = adcard.plain_lines(text)
+        if not media:  # default top = money-throw NEW BUY video (Will, Dec 26)
+            gif = adcard.render_gif(lines, slot, logo)
+            if gif:
+                btns = ({"inline_keyboard": [_ads.slot_button_row(slot)] + buttons["inline_keyboard"]}
+                        if slot else buttons)
+                r = groupbot.api_animation_bytes(chat_id, gif, "", btns)
+                if r.get("ok"):
+                    return r
+                DIAG["card_error"] = f"sendAnimation: {r}"[:250]
+        jpeg = adcard.render(top, lines, slot, logo)
         caption = ""  # contract already in card info above the ad (Will, Dec 26)
         btns = ({"inline_keyboard": [_ads.slot_button_row(slot)] + buttons["inline_keyboard"]}
                 if slot else buttons)
