@@ -188,6 +188,7 @@ class TestBuyAlertDedupe(unittest.TestCase):
             "222": {"tokens": ["MintX"], "last_sigs": {"MintX": "sig1"},
                     "buy_min_usd": 1000},  # $100 buy below min: no alert
             "333": {"token": "MintX", "last_sigs": {"MintX": "sig1"}}}}
+        buyalerts._default_file_id[0] = "vid123"
         with patch.object(buyalerts.wallet, "rpc", side_effect=rpc), \
              patch.object(buyalerts, "market", return_value=(pair, set())):
             n = buyalerts.poll_once(state, lambda m, p: sent.append((m, p)) or {"ok": True})
@@ -195,8 +196,8 @@ class TestBuyAlertDedupe(unittest.TestCase):
         self.assertEqual(calls.count("getTransaction"), 1)
         self.assertEqual(n, 2)
         self.assertEqual(sorted(p["chat_id"] for _, p in sent), [111, 333])
-        self.assertEqual(sent[0][0], "sendPhoto")  # default NEW BUY image on top
-        self.assertIn("agent76-new-buy", sent[0][1]["photo"])
+        self.assertEqual(sent[0][0], "sendVideo")  # exact money-throw video on top
+        self.assertEqual(sent[0][1]["video"], "vid123")
         self.assertIn("x.com/a", sent[0][1]["caption"])
         for g in state["groups"].values():
             self.assertEqual(g["last_sigs"]["MintX"], "sig2")
