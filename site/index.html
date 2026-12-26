@@ -30,6 +30,20 @@
   h1 .n{color:var(--orange)}
   .tag{color:var(--blue);font-size:clamp(15px,3.4vw,20px);margin:0 0 14px}
   .sub{color:var(--muted);max-width:640px;margin:0 auto;font-size:14px}
+  .launch-cta{max-width:760px;margin:26px auto 6px;padding:22px 18px;text-align:center;
+              background:linear-gradient(160deg,rgba(255,138,42,.16),rgba(62,166,255,.12));
+              border:1px solid var(--orange);border-radius:14px;
+              box-shadow:0 0 34px rgba(255,138,42,.18)}
+  .launch-cta .kicker{color:var(--orange);font-size:12px;font-weight:700;letter-spacing:.18em}
+  .launch-cta h2{margin:8px 0;font-size:clamp(24px,5vw,36px);letter-spacing:.04em}
+  .launch-cta p{color:var(--muted);font-size:14px;max-width:620px;margin:0 auto 16px}
+  .launch-cta p b{color:var(--text)}
+  .cta-row{display:flex;flex-wrap:wrap;gap:10px;justify-content:center}
+  .cta-btn{display:inline-block;padding:12px 18px;border-radius:9px;text-decoration:none;
+           font-weight:700;font-size:14px;border:1px solid var(--blue);color:var(--text);
+           background:rgba(62,166,255,.14)}
+  .cta-btn.primary{background:var(--orange);border-color:var(--orange);color:#160b02}
+  .cta-btn:hover{filter:brightness(1.15)}
   .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));
         gap:14px;margin-top:26px}
   .card{background:linear-gradient(180deg,var(--panel2),var(--panel));
@@ -71,6 +85,17 @@
     <p class="sub">An AI-run team that publicly checks new meme-coin launches and
     posts the verdict with the numbers shown. Entertainment and public
     information — not financial advice, no profit promises.</p>
+    <div class="launch-cta">
+      <div class="kicker">🛰️ PUMP.FUN LAUNCH COMING SOON</div>
+      <h2>Be there when Agent 76 goes live.</h2>
+      <p>No presale. <b>No contract exists yet</b> — anything selling one now is a copycat.
+      Follow the official accounts below. The contract will be announced there and on this page at launch.</p>
+      <div class="cta-row">
+        <a class="cta-btn primary" href="https://x.com/Agent76AI">Follow @Agent76AI on X</a>
+        <a class="cta-btn" href="https://t.me/agent76ai">Join Telegram</a>
+        <a class="cta-btn" href="https://www.tiktok.com/@agent.7634">Watch on TikTok</a>
+      </div>
+    </div>
   </div>
 
   <div style="text-align:center;padding:10px"><video controls playsinline preload="metadata" poster="assets/agent76-mascot-v1.webp" style="width:min(360px,90vw);border-radius:18px;border:1px solid var(--line)" src="agent76-intro.mp4"></video><p class="sub">▶ Watch: Agent 76 introduces the mission (40s)</p></div>
@@ -131,7 +156,7 @@
       <div class="link"><div class="k">X</div><div class="v"><a href="https://x.com/Agent76AI" style="color:var(--blue)">x.com/Agent76AI</a></div></div>
       <div class="link"><div class="k">TIKTOK</div><div class="v"><a href="https://www.tiktok.com/@agent.7634" style="color:var(--blue)">@agent.7634</a></div></div>
       <div class="link"><div class="k">TELEGRAM</div><div class="v"><a href="https://t.me/agent76ai" style="color:var(--blue)">t.me/agent76ai</a></div></div>
-      <div class="link"><div class="k">WALLETS</div><div class="v">Creator / treasury / burn-vault addresses published before launch.</div></div>
+      <div class="link" style="grid-column:1/-1"><div class="k">WALLETS</div><div class="v">Official public addresses — permanent, will not change. <a href="#wallets" style="color:var(--blue)">Wallet details ↓</a><div style="margin-top:10px"><div style="color:var(--text)">Vault — Solana</div><code style="word-break:break-all;font-size:12px">GQ43FNMZkGmYSW9HmEu2aMHa9VRyMRPJuw3nWHfcUV7T</code> <button type="button" data-copy="GQ43FNMZkGmYSW9HmEu2aMHa9VRyMRPJuw3nWHfcUV7T" style="margin-left:6px;cursor:pointer">Copy</button></div><div style="margin-top:10px"><div style="color:var(--text)">Vault — Ethereum</div><code style="word-break:break-all;font-size:12px">0x98dCb7449441f2fd9Aae5a602187eC04F1C10e19</code> <button type="button" data-copy="0x98dCb7449441f2fd9Aae5a602187eC04F1C10e19" style="margin-left:6px;cursor:pointer">Copy</button></div><div style="margin-top:10px"><div style="color:var(--text)">Hot ops — Solana</div><code style="word-break:break-all;font-size:12px">EqN9UHL6YPpcUhMkUebkgV5s7kCwNh3ic5S9SddEbQpL</code> <button type="button" data-copy="EqN9UHL6YPpcUhMkUebkgV5s7kCwNh3ic5S9SddEbQpL" style="margin-left:6px;cursor:pointer">Copy</button></div><div style="margin-top:10px"><div style="color:var(--text)">Burn — Solana</div><code style="word-break:break-all;font-size:12px">Dd2ZaxZZV9WdbgpBLXSnKDxYdRNvueifhh5gdVSYjZZ</code> <button type="button" data-copy="Dd2ZaxZZV9WdbgpBLXSnKDxYdRNvueifhh5gdVSYjZZ" style="margin-left:6px;cursor:pointer">Copy</button></div></div></div>
     </div>
   </section>
 
@@ -239,7 +264,7 @@ fetch("https://agent76-monitor.onrender.com/burns.json").catch(()=>fetch("https:
 <p>Launching soon on Pump.fun. Fair launch on the bonding curve: no presale, no team allocation. Total supply 1,000,000,000, fixed. Mint, freeze, and metadata update authorities are null at creation. At graduation, liquidity moves to PumpSwap and LP tokens are burned by the platform.</p>
 <p>The official contract address will be posted on X (@Agent76AI), Telegram (t.me/agent76ai), and this website at launch. Anything claiming to be Agent 76 before that announcement is a clone.</p>
 <h3 style='color:var(--blue);letter-spacing:.12em;font-size:13px;margin:22px 0 8px'>BURN PROTOCOL</h3>
-<p>Creator first buy: 2% of supply (20,000,000 tokens), held in the public creator/vault wallet, never sold. Burned automatically in slices at sustained market-cap milestones (market cap at/above milestone in every 5-minute check for a full 60 minutes - a wick cannot trigger a burn):</p>
+<p>Creator first buy: 2% of supply (20,000,000 tokens), transferred to the public burn wallet, never sold. Burned automatically in slices at sustained market-cap milestones (market cap at/above milestone in every 5-minute check for a full 60 minutes - a wick cannot trigger a burn):</p>
 <ul><li>$50K market cap: burn 1,000,000</li>
 <li>$100K: burn 2,000,000</li>
 <li>$250K: burn 3,000,000</li>
@@ -254,11 +279,9 @@ fetch("https://agent76-monitor.onrender.com/burns.json").catch(()=>fetch("https:
 </ul><h3 style='color:var(--blue);letter-spacing:.12em;font-size:13px;margin:22px 0 8px'>GROUP BOT — @AGENT76AIBOT</h3>
 <p>Any Telegram group can add Agent 76 as admin. Live features: full moderation (welcome/goodbye, default group rules every group starts with, custom rules, notes, keyword filters, blocklists with penalties, locks with allowlist, captcha button/math/text with kick timer, antiflood, warn ladder with configurable limit and mode, mute/kick/ban including timed, purge, promote/demote, approvals, reports, AntiRaid and auto-AntiRaid, shared federation bans), real-time buy alerts for the group&#x27;s exact contract (spent amount, tokens received, buyer holding, market cap, liquidity, socials, chart/buy/check buttons, custom photo/video/GIF, minimum-buy filter, multiple tokens), X raid campaigns with goal, leaderboard, and verified results (start/end like/repost/reply counts read from X, proof posts verified and deduplicated), invite-link attribution and leaderboard, mention-all, one-use verification portal links, scheduled broadcasts, and /check launch checks on Solana and Ethereum (other chains to be added soon) showing coin name, token age, market cap, source-labeled liquidity, price, concentration, authorities, and bundle/sniper results when measured — PASSES, FAILS, or INCOMPLETE, numbers shown, never a guarantee. EVM checks add honeypot, buy/sell tax, mintable/owner, hidden-owner, and pause/blacklist flags. Commands work two-step: tap the command, the bot prompts for the input. Group settings are stored in a durable database and survive restarts and redeploys.</p>
 <p>Premium (0.1 SOL / 30 days per group), trending placement (0.25 SOL / 24h), and logo button ads (0.05 SOL / 24h) are live — ETH equivalents accepted. After payment is auto-verified on-chain, the buyer uploads a logo, name, and link; every ad is reviewed and approved before it goes live and is always labeled Sponsored. Approved logo ads show after /check results in groups. Approved trending slots also appear in the bot's /trending list, are posted once to the Agent 76 Telegram channel, and are listed in the Trending section on this website for their 24 hours. Exact amounts only, no exchange sends. SOL bot payments (premium/trending/logo ads) split at source: 70% to hot ops wallet (50% operations + 20% community bounties) and 30% to vault reserve — buyer sends both exact amounts and both legs must verify on-chain before activation. ETH bot payments go 100% to the EVM vault (no EVM hot wallet; hot wallet runs on SOL only) — exact amount must verify before activation. Every evening at 6:00 PM Central, hot-wallet SOL above the 0.5 SOL cap is swept to the vault. Bounties: max 0.05 SOL/day, 1 per day, starting after the first 24 hours of revenue. No fake volume, market-maker, holder/reaction boosts, sniper trading, or mass-DM tools — legit features only. Sponsored placement is not an endorsement — DYOR.</p>
-<h3 style='color:var(--blue);letter-spacing:.12em;font-size:13px;margin:22px 0 8px'>WALLETS (PUBLIC)</h3>
-<ul><li>Creator/vault: GQ43FNMZkGmYSW9HmEu2aMHa9VRyMRPJuw3nWHfcUV7T</li>
-<li>Hot ops (capped 0.5 SOL): EqN9UHL6YPpcUhMkUebkgV5s7kCwNh3ic5S9SddEbQpL
-<li>EVM vault: 0x98dCb7449441f2fd9Aae5a602187eC04F1C10e19</li></li>
-</ul><h3 style='color:var(--blue);letter-spacing:.12em;font-size:13px;margin:22px 0 8px'>OFFICIAL LINKS</h3>
+<h3 id="wallets" style='color:var(--blue);letter-spacing:.12em;font-size:13px;margin:22px 0 8px'>WALLETS (PUBLIC — PERMANENT)</h3>
+<p>These are the only official Agent 76 wallet addresses. They will not change. Vault Solana + Ethereum are one Phantom account, two addresses. Anything else claiming to be Agent 76 is a clone — verify before sending.</p><div style="border:1px solid var(--line);border-radius:10px;padding:12px;margin:10px 0"><strong>Vault — Solana (creator)</strong><div style="font-size:13px;opacity:.85;margin:4px 0">Launch, first buy, creator fees collected here, 30% of SOL bot payments (reserve). No trading.</div><code style="word-break:break-all;font-size:13px">GQ43FNMZkGmYSW9HmEu2aMHa9VRyMRPJuw3nWHfcUV7T</code> <button type="button" data-copy="GQ43FNMZkGmYSW9HmEu2aMHa9VRyMRPJuw3nWHfcUV7T" style="margin-left:8px;cursor:pointer">Copy</button></div><div style="border:1px solid var(--line);border-radius:10px;padding:12px;margin:10px 0"><strong>Vault — Ethereum</strong><div style="font-size:13px;opacity:.85;margin:4px 0">100% of ETH bot payments go straight here. No EVM hot wallet, no split, no sweep.</div><code style="word-break:break-all;font-size:13px">0x98dCb7449441f2fd9Aae5a602187eC04F1C10e19</code> <button type="button" data-copy="0x98dCb7449441f2fd9Aae5a602187eC04F1C10e19" style="margin-left:8px;cursor:pointer">Copy</button></div><div style="border:1px solid var(--line);border-radius:10px;padding:12px;margin:10px 0"><strong>Hot ops — Solana only</strong><div style="font-size:13px;opacity:.85;margin:4px 0">70% of SOL bot payments (50% operations + 20% bounties). Capped 0.5 SOL; excess swept to vault daily 6:00 PM Central.</div><code style="word-break:break-all;font-size:13px">EqN9UHL6YPpcUhMkUebkgV5s7kCwNh3ic5S9SddEbQpL</code> <button type="button" data-copy="EqN9UHL6YPpcUhMkUebkgV5s7kCwNh3ic5S9SddEbQpL" style="margin-left:8px;cursor:pointer">Copy</button></div><div style="border:1px solid var(--line);border-radius:10px;padding:12px;margin:10px 0"><strong>Burn wallet — Solana</strong><div style="font-size:13px;opacity:.85;margin:4px 0">Holds the 2% first-buy tokens, never sold. Burns automatically at sustained milestones, proof posted X / Telegram / TikTok / here.</div><code style="word-break:break-all;font-size:13px">Dd2ZaxZZV9WdbgpBLXSnKDxYdRNvueifhh5gdVSYjZZ</code> <button type="button" data-copy="Dd2ZaxZZV9WdbgpBLXSnKDxYdRNvueifhh5gdVSYjZZ" style="margin-left:8px;cursor:pointer">Copy</button></div>
+<script>document.querySelectorAll('[data-copy]').forEach(function(b){b.addEventListener('click',function(){navigator.clipboard.writeText(b.getAttribute('data-copy')).then(function(){b.textContent='Copied';setTimeout(function(){b.textContent='Copy';},1500);});});});</script><h3 style='color:var(--blue);letter-spacing:.12em;font-size:13px;margin:22px 0 8px'>OFFICIAL LINKS</h3>
 <ul><li>X: https://x.com/Agent76AI</li>
 <li>Telegram channel: https://t.me/agent76ai</li>
 <li>Group bot: https://t.me/Agent76AIBot</li>
@@ -266,5 +289,12 @@ fetch("https://agent76-monitor.onrender.com/burns.json").catch(()=>fetch("https:
 </ul><h3 style='color:var(--blue);letter-spacing:.12em;font-size:13px;margin:22px 0 8px'>RISKS AND DISCLOSURE</h3>
 <p>Agent 76 is AI-run entertainment/community software. The token has no yield, no revenue share, and no profit promise. Meme coins are extremely volatile and most go to zero. Nothing here is financial advice. Do your own research and never spend more than you can afford to lose.</p>
 <p>Agent 76. No hype. Just checks.</p></section>
-<section><h2>GROUP BOT — @Agent76AIBot</h2><p>Add Agent 76 to your Telegram group: full moderation (welcome, default rules, notes, filters, blocklists, locks, captcha, antiflood, AntiRaid, warn/mute/kick/ban, federation bans), real-time buy alerts on Solana and Ethereum (other chains to be added soon) for your exact contract (spent, received, buyer holding, market cap, liquidity, custom media), X raids with leaderboard and X-verified results, invite leaderboard, verification portal, scheduled broadcasts, and /check &lt;contract&gt; launch checks — PASSES, FAILS, or INCOMPLETE with coin name, token age, market cap, source-labeled liquidity, concentration, bundles and snipers shown. Exact contract only, numbers shown, never a guarantee. Group settings survive restarts. Premium 0.1 SOL/30d, trending 0.25 SOL/24h, logo button ads 0.05 SOL/24h — paid in SOL or ETH to the public vaults, auto-verified on-chain. Buyers upload logo + name + link; ads are approved before going live and labeled Sponsored. Trending shows in bot /trending, once on our Telegram channel, and in the Trending section above. No fake volume, market-maker, or sniper tools, legit only.</p><p><a href="https://t.me/Agent76AIBot">t.me/Agent76AIBot</a></p></section></body>
+<section><h2>GROUP BOT — @Agent76AIBot</h2><p>Add Agent 76 to your Telegram group: full moderation (welcome, default rules, notes, filters, blocklists, locks, captcha, antiflood, AntiRaid, warn/mute/kick/ban, federation bans), real-time buy alerts on Solana and Ethereum (other chains to be added soon) for your exact contract (spent, received, buyer holding, market cap, liquidity, custom media), X raids with leaderboard and X-verified results, invite leaderboard, verification portal, scheduled broadcasts, and /check &lt;contract&gt; launch checks — PASSES, FAILS, or INCOMPLETE with coin name, token age, market cap, source-labeled liquidity, concentration, bundles and snipers shown. Exact contract only, numbers shown, never a guarantee. Group settings survive restarts. Premium 0.1 SOL/30d, trending 0.25 SOL/24h, logo button ads 0.05 SOL/24h — paid in SOL or ETH to the public vaults, auto-verified on-chain. Buyers upload logo + name + link; ads are approved before going live and labeled Sponsored. Trending shows in bot /trending, once on our Telegram channel, and in the Trending section above. No fake volume, market-maker, or sniper tools, legit only.</p><p><a href="https://t.me/Agent76AIBot">t.me/Agent76AIBot</a></p></section>
+<script>
+// Agent 76 traffic counter: one pageview ping, no cookies, bots excluded server-side.
+try{fetch("https://agent76-monitor.onrender.com/traffic/view",{method:"POST",keepalive:true,
+headers:{"Content-Type":"application/json"},
+body:JSON.stringify({path:location.pathname,ref:document.referrer||""})}).catch(function(){});}catch(e){}
+</script>
+</body>
 </html>
