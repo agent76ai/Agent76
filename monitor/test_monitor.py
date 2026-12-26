@@ -195,7 +195,9 @@ class TestBuyAlertDedupe(unittest.TestCase):
         self.assertEqual(calls.count("getTransaction"), 1)
         self.assertEqual(n, 2)
         self.assertEqual(sorted(p["chat_id"] for _, p in sent), [111, 333])
-        self.assertIn("x.com/a", sent[0][1]["text"])
+        self.assertEqual(sent[0][0], "sendPhoto")  # default NEW BUY image on top
+        self.assertIn("agent76-new-buy", sent[0][1]["photo"])
+        self.assertIn("x.com/a", sent[0][1]["caption"])
         for g in state["groups"].values():
             self.assertEqual(g["last_sigs"]["MintX"], "sig2")
     def test_first_poll_sets_last_sig_no_alert(self):
