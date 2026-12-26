@@ -483,3 +483,47 @@ class TestReports(unittest.TestCase):
             self.assertEqual(sent[-1][2]["reply_markup"], groupbot.REPORT_BUTTON)
         finally:
             groupbot.send = orig_send
+
+
+class TestFoundingTrial(unittest.TestCase):
+    def _state(self):
+        return {"groups": {}}
+    def test_claim_grants_premium_and_logo_slot(self):
+        import trial, time
+        st = self._state(); grp = {"ads": []}; st["groups"]["-100"] = grp
+        now = time.time()
+        ok, msg = trial.claim(st, grp, -100, 42, 500, True, now)
+        self.assertTrue(ok); self.assertIn("FOUNDING TRIAL ACTIVE", msg)
+        self.assertTrue(grp["premium"])
+        self.assertAlmostEqual(grp["premium_until"] - now, 14 * 86400, delta=2)
+        self.assertEqual(len(grp["ads"]), 1)
+        self.assertTrue(grp["ads"][0]["founding_trial"])
+        self.assertEqual(grp["ads"][0]["status"], "awaiting_logo")
+    def test_one_per_group_owner_cap_and_gates(self):
+        import trial, time
+        now = time.time(); st = self._state()
+        g1 = {"ads": []}; st["groups"]["-1"] = g1
+        self.assertTrue(trial.claim(st, g1, -1, 42, 500, True, now)[0])
+        self.assertFalse(trial.claim(st, g1, -1, 42, 500, True, now)[0])  # same group
+        g2 = {"ads": []}; st["groups"]["-2"] = g2
+        ok, msg = trial.claim(st, g2, -2, 42, 500, True, now)  # same owner
+        self.assertFalse(ok); self.assertIn("One per owner", msg)
+        g3 = {"ads": []}; st["groups"]["-3"] = g3
+        self.assertIn("admin", trial.claim(st, g3, -3, 43, 500, False, now)[1])
+        self.assertIn("25 members", trial.claim(st, g3, -3, 43, 5, True, now)[1])
+        for i in range(19):
+            st["groups"][f"-9{i}"] = {"trial_claimed_at": now, "ads": []}
+        ok, msg = trial.claim(st, g3, -3, 43, 500, True, now)
+        self.assertFalse(ok); self.assertIn("spots are taken", msg)
+    def test_network_ad_never_own_group(self):
+        import ads, time
+        now = time.time()
+        slot = ads.new_slot("ad", "", now + 3600, "trial--1")
+        slot.update(approved=True, status="live", logo_file_id="logo",
+                    name="Founding", link="https://t.me/founding")
+        groups = {"-1": {"ads": [slot]}, "-2": {"ads": []}}
+        calls = []
+        api = lambda m, p: calls.append((m, p)) or {"ok": True}
+        self.assertFalse(ads.show(api, -1, groups["-1"], now, groups))  # own group
+        self.assertTrue(ads.show(api, -2, groups["-2"], now, groups))   # other group
+        self.assertFalse(ads.show(api, -2, {"ads": [], "premium": True}, now, groups))
