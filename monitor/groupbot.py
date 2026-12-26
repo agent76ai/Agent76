@@ -101,7 +101,13 @@ def download_file(file_id):
         return None
     with urllib.request.urlopen(f"https://api.telegram.org/file/bot{TOKEN}/{path}", timeout=30) as resp:
         return resp.read()
+def api_animation_bytes(chat_id, gif, caption, buttons):
+    return _api_media_bytes("sendAnimation", "animation", "card.gif", "image/gif",
+                            chat_id, gif, caption, buttons)
 def api_photo_bytes(chat_id, jpeg, caption, buttons):
+    return _api_media_bytes("sendPhoto", "photo", "card.jpg", "image/jpeg",
+                            chat_id, jpeg, caption, buttons)
+def _api_media_bytes(method, field_name, filename, ctype, chat_id, data, caption, buttons):
     """sendPhoto with uploaded JPEG bytes (multipart)."""
     import uuid
     boundary = uuid.uuid4().hex
@@ -113,9 +119,9 @@ def api_photo_bytes(chat_id, jpeg, caption, buttons):
         field("caption", caption); field("parse_mode", "HTML")
     if buttons:
         field("reply_markup", json.dumps(buttons))
-    parts.append(f"--{boundary}\r\nContent-Disposition: form-data; name=\"photo\"; filename=\"card.jpg\"\r\nContent-Type: image/jpeg\r\n\r\n".encode())
-    parts.append(jpeg); parts.append(f"\r\n--{boundary}--\r\n".encode())
-    req = urllib.request.Request(f"https://api.telegram.org/bot{TOKEN}/sendPhoto",
+    parts.append(f"--{boundary}\r\nContent-Disposition: form-data; name=\"{field_name}\"; filename=\"{filename}\"\r\nContent-Type: {ctype}\r\n\r\n".encode())
+    parts.append(data); parts.append(f"\r\n--{boundary}--\r\n".encode())
+    req = urllib.request.Request(f"https://api.telegram.org/bot{TOKEN}/{method}",
         data=b"".join(parts), method="POST",
         headers={"Content-Type": f"multipart/form-data; boundary={boundary}"})
     try:
