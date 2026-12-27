@@ -619,3 +619,33 @@ class CardOnlyTest(unittest.TestCase):
         jpeg = adcard.render(Image.new("RGB", (800, 800), (10, 10, 40)),
                              ["NEW | Freenet BUY!", "MCap: $1"], None, None)
         self.assertTrue(jpeg[:2] == b"\xff\xd8")
+
+class ExtraChecksTests(unittest.TestCase):
+    def test_token2022_traps_fail(self):
+        import checks
+        r = {"token_extensions": {"permanentDelegate": {"delegate": "x"}, "transferHook": {"programId": "y"}},
+             "transferFee": {"pct": 80}, "tokenMeta": {"mutable": True}, "markets": []}
+        ex = checks.extra_checks(r, None)
+        self.assertEqual(len(ex["fails"]), 3)
+        self.assertTrue(any("mutable" in w for w in ex["warnings"]))
+    def test_clean_token_no_fails(self):
+        import checks
+        r = {"token_extensions": {"permanentDelegate": None, "transferHook": None},
+             "transferFee": {"pct": 0}, "tokenMeta": {"mutable": False},
+             "markets": [{"marketType": "pump_fun_amm", "lp": {"baseUSD": 5000, "quoteUSD": 5000, "lpLockedPct": 100}}]}
+        pair = {"liquidity": {"usd": 10000}, "marketCap": 50000, "boosts": {"active": 10}}
+        ex = checks.extra_checks(r, pair)
+        self.assertEqual(ex["fails"], []); self.assertEqual(ex["warnings"], [])
+        self.assertTrue(any("LP locked" in l for l in ex["lines"]))
+    def test_missing_data_never_invents(self):
+        import checks
+        ex = checks.extra_checks({}, None)
+        self.assertEqual(ex, {"lines": [], "fails": [], "warnings": []})
+        self.assertIsNone(checks.sell_simulation("x", None, {}))
+    def test_paper_cap_and_unlocked_lp_warn(self):
+        import checks
+        r = {"markets": [{"lp": {"baseUSD": 4000, "quoteUSD": 4000, "lpLockedPct": 15}}]}
+        pair = {"liquidity": {"usd": 8000}, "marketCap": 10000000}
+        ex = checks.extra_checks(r, pair)
+        self.assertTrue(any("paper cap" in w for w in ex["warnings"]))
+        self.assertTrue(any("LP only 15%" in w for w in ex["warnings"]))
