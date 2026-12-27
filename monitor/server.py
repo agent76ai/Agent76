@@ -3,7 +3,7 @@
 import json, os, hmac
 import sys
 sys.path.insert(0, os.path.dirname(__file__))
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 PROTECTED = ("/jupiter/quote", "/check", "/x/me", "/evmcheck", "/burn-post-queue",
              "/reports.json", "/reports/fix")
 _trending_cache = {}
@@ -274,4 +274,4 @@ if __name__ == "__main__":
     threading.Thread(target=daily_stats.loop, daemon=True).start()
     import auto_burn
     threading.Thread(target=auto_burn.loop, daemon=True).start()
-    HTTPServer(("0.0.0.0", int(os.environ.get("PORT", "10000"))), H).serve_forever()
+    ThreadingHTTPServer(("0.0.0.0", int(os.environ.get("PORT", "10000"))), H).serve_forever()
