@@ -16,6 +16,8 @@ import sys
 import urllib.error
 import http.client
 import urllib.request
+import urllib.parse
+import re
 
 # --- Config placeholders: fill in only with published, verified values. ---
 MINT = ""  # Official Agent 76 contract address. Empty until launch.
@@ -27,11 +29,17 @@ WALLETS = {
 
 DEXSCREENER_URL = "https://api.dexscreener.com/latest/dex/tokens/{mint}"
 RUGCHECK_URL = "https://api.rugcheck.xyz/v1/tokens/{mint}/report"
-TIMEOUT_SECONDS = 20
+TIMEOUT_SECONDS = 8
 USER_AGENT = "agent76-monitor/0.1 (read-only)"
+_SOLANA_RE = re.compile(r"^[1-9A-HJ-NP-Za-km-z]{32,44}$")
+_EVM_RE = re.compile(r"^0x[0-9a-fA-F]{40}$")
+def is_solana_address(addr):
+    return isinstance(addr, str) and bool(_SOLANA_RE.match(addr))
+def is_evm_address(addr):
+    return isinstance(addr, str) and bool(_EVM_RE.match(addr))
 
 
-def fetch_json(url, timeout=TIMEOUT_SECONDS, retries=3):
+def fetch_json(url, timeout=TIMEOUT_SECONDS, retries=2):
     """GET a URL and return parsed JSON, or None after retries."""
     for _ in range(retries):
         request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
@@ -51,10 +59,10 @@ def fetch_dexscreener_pairs(mint):
     turn market cap / liquidity / price into "unknown".
     """
     data = fetch_json(
-        f"https://api.dexscreener.com/token-pairs/v1/solana/{mint}")
+        f"https://api.dexscreener.com/token-pairs/v1/solana/{urllib.parse.quote(mint, safe='')}", timeout=6, retries=2)
     if isinstance(data, list) and data:
         return data
-    data = fetch_json(DEXSCREENER_URL.format(mint=mint))
+    data = fetch_json(DEXSCREENER_URL.format(mint=urllib.parse.quote(mint, safe='')), timeout=6, retries=2)
     if isinstance(data, dict):
         pairs = data.get("pairs")
         if isinstance(pairs, list):
@@ -64,11 +72,11 @@ def fetch_dexscreener_pairs(mint):
 
 def fetch_rugcheck_report(mint):
     """Return the RugCheck report dict for a mint ({} if unavailable)."""
-    data = fetch_json(RUGCHECK_URL.format(mint=mint))
+    data = fetch_json(RUGCHECK_URL.format(mint=urllib.parse.quote(mint, safe='')), timeout=6, retries=2)
     if not isinstance(data, dict):
         return {}
-    # Exact-contract guard: never use another mint's report.
-    if data.get("mint") and data["mint"] != mint:
+    # Exact-contract guard: report must name this exact mint.
+    if data.get("mint") != mint:
         return {}
     return data
 
@@ -119,12 +127,16 @@ def holder_concentration(report):
         pcts.append(pct)
         creator = report.get("creator")
         if holder.get("insider") or (creator and holder.get("owner") == creator):
-            creator_pct = pct if creator_pct is None else max(creator_pct, pct)
+            creator_pct = pct if creator_pct is None else creator_pct + pct
 
     if not pcts:
         return None, None
     pcts.sort(reverse=True)
-    return creator_pct, round(sum(pcts[:10]), 2)
+    total = report.get("totalHolders")
+    if isinstance(total, (int, float)) and total > len(pcts) and len(pcts) < 10:
+        # Partial holder list: top-10 would understate concentration.
+        return (round(creator_pct, 2) if creator_pct is not None else None), None
+    return (round(creator_pct, 2) if creator_pct is not None else None), round(sum(pcts[:10]), 2)
 
 
 def authority_flags(report):
@@ -171,6 +183,8 @@ def verdict(creator_pct, top10_pct, flags):
     if creator_pct is None or top10_pct is None:
         return "UNKNOWN"
     if flags.get("mint_authority_live") is None:
+        return "UNKNOWN"
+    if flags.get("freeze_authority_live") is None:
         return "UNKNOWN"
     return "VERIFIED"
 
@@ -239,7 +253,7 @@ def fetch_geckoterminal_pair(mint):
     across pools. Address must match the checked mint exactly.
     """
     data = fetch_json(
-        f"https://api.geckoterminal.com/api/v2/networks/solana/tokens/multi/{mint}")
+        f"https://api.geckoterminal.com/api/v2/networks/solana/tokens/multi/{urllib.parse.quote(mint, safe='')}", timeout=6, retries=2)
     rows = (data or {}).get("data") if isinstance(data, dict) else None
     if not isinstance(rows, list) or not rows:
         return None
