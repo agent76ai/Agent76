@@ -55,7 +55,16 @@ def bot_users():
     return {"groups": len(groups), "premium_trial": premium,
             "ads_live": ads_live, "open_reports": _reports.counts().get("open", 0),
             "revenue_sol": round(sol, 9), "revenue_eth": round(eth, 9),
-            "paid_invoices": len(paid)}
+            "paid_invoices": len(paid),
+            "groups_list": [
+                {"name": g.get("title") or f"Group {cid}",
+                 "members": g.get("member_count"),
+                 "status": ("Trial" if g.get("trial_claimed_at") and not g.get("premium_paid")
+                            else "Premium") if g.get("premium") and g.get("premium_until", 0) > now
+                           else "Free",
+                 "joined": g.get("first_seen")}
+                for cid, g in sorted(groups.items(),
+                                     key=lambda kv: kv[1].get("first_seen") or 0)]}
 def storage_status():
     return {"d1": bool(os.environ.get("CF_D1_TOKEN")), **_d1, "groups_now": len(state["groups"])}
 def _load():
@@ -190,6 +199,13 @@ def handle(update):
     text = msg.get("text") or ""
     if not chat_id: return {"ok": True}
     grp = g(chat_id)
+    if chat.get("type") in ("group", "supergroup"):
+        if chat.get("title"): grp["title"] = chat["title"]
+        grp.setdefault("first_seen", int(time.time()))
+        if time.time() - grp.get("member_count_at", 0) > 86400:
+            cnt = api("getChatMemberCount", {"chat_id": chat_id}).get("result")
+            if isinstance(cnt, int):
+                grp["member_count"] = cnt; grp["member_count_at"] = int(time.time())
     if uid and user.get("username"): grp["members"][str(uid)] = user["username"]
     cm = update.get("chat_member") or {}
     if cm:
