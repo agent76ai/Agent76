@@ -1,7 +1,7 @@
 """Ethereum:  buy alerts + native-coin payments to vault.
 Read-only RPC, exact contract only. Buy = ERC20 Transfer from the top
 DexScreener pair to a buyer. Payment = exact wei amount to EVM vault."""
-import json, time, urllib.request
+import json, time, urllib.request, urllib.parse, html, secrets
 import agent76_monitor as mon
 
 VAULT = "0x98dCb7449441f2fd9Aae5a602187eC04F1C10e19"
@@ -31,14 +31,14 @@ def rpc(chain, method, params):
     raise last
 
 def is_evm(addr):
-    return isinstance(addr, str) and len(addr) == 42 and addr.startswith("0x")
+    return mon.is_evm_address(addr)
 
 def detect_chain(contract):
     """DexScreener pairs for exact contract; return (chain, top pair)."""
     pairs = []
     for _round in range(3):
         for ch in ("ethereum",):
-            d = mon.fetch_json(f"https://api.dexscreener.com/token-pairs/v1/{ch}/{contract}",
+            d = mon.fetch_json(f"https://api.dexscreener.com/token-pairs/v1/{ch}/{urllib.parse.quote(contract, safe='')}",
                                timeout=8, retries=1)
             if isinstance(d, list) and d:
                 pairs = d; break
@@ -59,7 +59,7 @@ def detect_chain(contract):
     for chain, net in [("ethereum", "eth")]:
         try:
             d = mon.fetch_json(f"https://api.geckoterminal.com/api/v2/networks/{net}"
-                               f"/tokens/multi/{contract}", timeout=5, retries=1)
+                               f"/tokens/multi/{urllib.parse.quote(contract, safe='')}", timeout=5, retries=1)
             for item in (d or {}).get("data") or []:
                 a = item.get("attributes") or {}
                 if (a.get("address") or "").lower() != contract.lower(): continue
@@ -180,20 +180,41 @@ def _poll_watch(chat_id, grp, watch, api, groups=None):
             pass
     return sent
 
-def make_invoice(state, chat_id, product, chain, detail=""):
+def make_invoice(state, chat_id, product, chain, detail="", uid=None):
+    """One open invoice per product per chat (reuse; supersede other chain)."""
     import random
+    now = time.time()
+    for inv in state.get("invoices", []):
+        if isinstance(inv, dict) and inv.get("status") == "open" \
+                and inv.get("chat_id") == chat_id and inv.get("product") == product:
+            if inv.get("expires", 0) <= now:
+                inv["status"] = "expired"
+            elif inv.get("chain") == chain:
+                return inv
+            else:
+                inv["status"] = "expired"  # superseded by ETH invoice
     usd = USD_PRICES[product]; price = native_usd(chain)
     base_wei = int(usd / price * 1e18)
-    open_amounts = {i.get("wei") for i in state.get("invoices", []) if i["status"] == "open"}
-    for _ in range(100):
-        wei = base_wei + random.randint(1, 999_999)
-        if wei not in open_amounts: break
+    open_amounts = {i.get("wei") for i in state.get("invoices", [])
+                    if isinstance(i, dict) and i.get("status") == "open"}
+    wei = None
+    start = random.randint(1, 999_999)
+    for n in range(2_000_000):
+        cand = base_wei + 1 + ((start + n) % 999_999)
+        if cand not in open_amounts:
+            wei = cand; break
+    if wei is None:
+        raise RuntimeError("could not allocate unique invoice amount")
     dur = {"premium": 30*86400, "trending": 86400, "ad": 86400}[product]
-    inv = {"id": f"{int(time.time())}-{random.randint(1000,9999)}", "chat_id": chat_id,
+    try:
+        created_block = int(rpc(chain, "eth_blockNumber", []), 16)
+    except Exception:
+        created_block = None
+    inv = {"id": secrets.token_hex(8), "chat_id": chat_id, "payer_uid": uid,
            "product": product, "detail": detail, "chain": chain, "wei": wei,
-           "vault_wei": wei, "vault_tx": None,
+           "vault_wei": wei, "vault_tx": None, "created_block": created_block,
            "lamports": 0, "duration": dur, "status": "open",
-           "created": time.time(), "expires": time.time() + 1800, "tx": None}
+           "created": now, "expires": now + 1800, "tx": None}
     state.setdefault("invoices", []).append(inv)
     return inv
 
@@ -201,42 +222,93 @@ def invoice_text(inv):
     sym = CHAINS[inv["chain"]]["sym"]
     amt = inv.get("vault_wei", inv["wei"])
     return (f"🧾 {inv['product'].title()} ({inv['chain'].upper()}) — send exact amount:\n"
-            f"{amt/1e18:.12f} {sym} (100% to vault) to vault:\n{VAULT}\n"
+            f"{amt // 10**18}.{amt % 10**18:018d} {sym} (100% to vault) to vault:\n{VAULT}\n"
             f"Exact amount must verify before activation. "
             f"Don't send from an exchange. Expires in 30 min.")
 
 def poll_payments(state, g, send, save):
-    """Scan recent blocks per chain for exact-wei transfers to vault."""
+    """Scan blocks from a persistent per-chain cursor (seeded at the
+    oldest open invoice's creation block) for exact-wei vault transfers,
+    so downtime cannot skip a payment. Malformed invoices are skipped."""
     import payments
     now = time.time(); activated = []
     open_invs = [i for i in state.get("invoices", [])
-                 if i["status"] == "open" and i.get("chain") in CHAINS]
-    for i in open_invs:
-        if now > i["expires"]: i["status"] = "expired"
-    open_invs = [i for i in open_invs if i["status"] == "open"]
-    if not open_invs: return activated
-    seen = {t for i in state.get("invoices", []) for t in (i.get("tx"), i.get("vault_tx")) if t}
+                 if isinstance(i, dict) and i.get("status") == "open"
+                 and i.get("chain") in CHAINS]
+    live = []
+    for inv in open_invs:
+        try:
+            expired = now > float(inv.get("expires") or 0)
+        except (TypeError, ValueError):
+            expired = True
+        if expired:
+            inv["status"] = "expired"
+            if inv.get("near_miss_tx"):
+                payments.flag_payment_alert(
+                    state, send, inv, "near_miss_expired",
+                    f"Near-miss ETH payment {inv['near_miss_tx']} never matched exact wei.")
+        else:
+            live.append(inv)
+    open_invs = live
+    if not open_invs:
+        return activated
+    seen = {t for i in state.get("invoices", []) if isinstance(i, dict)
+            for t in (i.get("tx"), i.get("vault_tx")) if t}
+    cursors = state.setdefault("evm_pay_cursor", {})
     for chain in {i["chain"] for i in open_invs}:
-        try: latest = int(rpc(chain, "eth_blockNumber", []), 16)
-        except Exception: continue
-        for b in range(max(0, latest - 30), latest + 1):
-            try: block = rpc(chain, "eth_getBlockByNumber", [hex(b), True])
-            except Exception: continue
+        try:
+            latest = int(rpc(chain, "eth_blockNumber", []), 16)
+        except Exception:
+            continue
+        starts = [i["created_block"] for i in open_invs
+                  if i["chain"] == chain and isinstance(i.get("created_block"), int)]
+        seed = (min(starts) - 1) if starts else latest - 500
+        cursor = cursors.get(chain)
+        if not isinstance(cursor, int) or cursor < seed or cursor > latest:
+            cursor = seed
+        # Cap work per poll; cursor persists so the rest is scanned next poll.
+        end_block = min(latest, cursor + 500)
+        for b in range(max(0, cursor + 1), end_block + 1):
+            try:
+                block = rpc(chain, "eth_getBlockByNumber", [hex(b), True])
+            except Exception:
+                break
             for tx in (block or {}).get("transactions") or []:
-                to = (tx.get("to") or "").lower()
-                if to != VAULT.lower(): continue
-                if tx["hash"] in seen: continue
-                value = int(tx.get("value") or "0x0", 16)
+                if not isinstance(tx, dict):
+                    continue
+                if (tx.get("to") or "").lower() != VAULT.lower():
+                    continue
+                if not tx.get("hash") or tx["hash"] in seen:
+                    continue
+                try:
+                    value = int(tx.get("value") or "0x0", 16)
+                except (TypeError, ValueError):
+                    continue
+                matched = False
                 for inv in open_invs:
-                    want = inv.get("vault_wei", inv["wei"])
-                    if inv["chain"] == chain and value == want and not inv.get("vault_tx"):
-                        inv["vault_tx"] = tx["hash"]; seen.add(tx["hash"]); break
+                    want = inv.get("vault_wei", inv.get("wei"))
+                    if inv["chain"] == chain and want is not None \
+                            and value == want and not inv.get("vault_tx"):
+                        inv["vault_tx"] = tx["hash"]; seen.add(tx["hash"])
+                        matched = True; break
+                if not matched and value > 0:
+                    for inv in open_invs:
+                        want = inv.get("vault_wei", inv.get("wei"))
+                        if inv["chain"] == chain and want and not inv.get("vault_tx") \
+                                and abs(value - want) <= max(10**12, want // 50):
+                            inv["near_miss_tx"] = tx["hash"]
+                            payments.flag_payment_alert(
+                                state, send, inv, "near_miss",
+                                f"Received {value} wei, expected {want}. Tx {tx['hash']}")
+                            break
+            cursors[chain] = b
     for inv in list(open_invs):
-        if inv.get("vault_tx"):
-            payments.activate(state, g, send, inv, inv["vault_tx"],
-                              f"{CHAINS[inv['chain']]['scan']}/tx/{inv['vault_tx']}")
+        if inv.get("vault_tx") and payments.activate(
+                state, g, send, inv, inv["vault_tx"],
+                f"{CHAINS[inv['chain']]['scan']}/tx/{inv['vault_tx']}"):
             activated.append(inv)
-    if activated: save(force=True)
+    if activated:
+        save(force=True)
     return activated
 
 CHAIN_IDS = {"ethereum": 1}
@@ -249,7 +321,7 @@ def check(contract):
     gp = {}
     try:
         d = mon.fetch_json(f"https://api.gopluslabs.io/api/v1/token_security/"
-                           f"{CHAIN_IDS[chain]}?contract_addresses={contract.lower()}",
+                           f"{CHAIN_IDS[chain]}?contract_addresses={urllib.parse.quote(contract.lower(), safe='')}",
                            timeout=5, retries=1)
         gp = (d.get("result") or {}).get(contract.lower()) or {}
     except Exception:
@@ -262,8 +334,12 @@ def check(contract):
     holders = gp.get("holders") or []
     burn = {"0x000000000000000000000000000000000000dead",
             "0x0000000000000000000000000000000000000000"}
-    wallets = [h for h in holders if not h.get("is_contract")
+    wallets = [h for h in holders if isinstance(h, dict) and not h.get("is_contract")
                and (h.get("address") or "").lower() not in burn]
+    def _pct(h):
+        try: return float(h.get("percent") or 0)
+        except (TypeError, ValueError): return 0.0
+    wallets.sort(key=_pct, reverse=True)
     top10 = round(sum(float(h.get("percent") or 0) for h in wallets[:10]) * 100, 2) if wallets else None
     creator_pct = round(float(gp["creator_percent"]) * 100, 2) if gp.get("creator_percent") not in (None, "") else None
     def flag(k): return str(gp.get(k)) == "1"
@@ -289,6 +365,10 @@ def check(contract):
             reasons = [r for r in reasons if not r.startswith("top-10")]
     except (TypeError, ValueError): pass
     if top10 is None: missing.append("holder concentration")
+    try:
+        if gp and int(gp.get("holder_count") or 0) > len(holders) and len(wallets) < 10:
+            missing.append("holder concentration (partial holder list)")
+    except (TypeError, ValueError): pass
     # Established token (>1y pair): concentration alone is not a fail.
     age_days = (time.time() - pair["pairCreatedAt"] / 1000) / 86400 if pair.get("pairCreatedAt") else 0
     if age_days > 365:
@@ -317,10 +397,10 @@ def check(contract):
                 "launch, normal on older tokens with exchange/treasury wallets")
     if missing: why += " | not measured: " + ", ".join(missing)
     return (f"🛰️ <a href=\"https://agent76.agent76ai.workers.dev\">Agent 76 check</a> ({chain.upper()})\n"
-            f"<code>{contract}</code>\n{stamp}\n{name} (${symbol})\n{age_line}\n"
+            f"<code>{html.escape(str(contract))}</code>\n{stamp}\n{html.escape(str(name))} (${html.escape(str(symbol))})\n{age_line}\n"
             f"Market cap: {money(mcap)}\nLiquidity ({pair.get(chr(95)+"liq_label", "top pair, DexScreener")}): {money(liq)}\n"
             f"Price: {price_line}\n"
             f"Creator: {str(creator_pct) + '%' if creator_pct is not None else 'unknown'}\n"
             f"Top-10 wallets (excl. contracts/burn): {str(top10) + '%' if top10 is not None else 'unknown'}\n"
-            f"Holders: {gp.get('holder_count') or 'unknown'}{tax}\n"
-            f"Why: {why}\nNot a guarantee. Not financial advice. DYOR.")
+            f"Holders: {html.escape(str(gp.get('holder_count') or 'unknown'))}{tax}\n"
+            f"Why: {html.escape(why)}\nNot a guarantee. Not financial advice. DYOR.")
