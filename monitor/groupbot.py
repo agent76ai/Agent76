@@ -200,7 +200,7 @@ def _check_rate_limited(chat_id, uid, now=None):
 REPORT_BUTTON = {"inline_keyboard": [[
     {"text": "⚠️ Report a problem", "url": "https://t.me/Agent76AIBot?start=report"}]]}
 HELP = """🤖 Agent 76 group bot
-/check <contract> — launch check (bundles, snipers, concentration, authorities)
+/check <contract> — launch check. PASSES=measured clean, FAILS=red flag, INCOMPLETE=a data source didn't answer (no data is not a pass)
 /report <problem> — report a bot/checker problem to the Agent 76 team
 /trial — founding groups: 14 days premium + free logo ad (first 20 groups, group admins)
 /rules /setrules <text> /welcome <text> /note <name> <text> /get <name>
