@@ -1,6 +1,6 @@
 """Logo ads: sponsored photo slots for button-ad/trending products.
 Pending approval before live; expiry enforced on read + sweep."""
-import re, time
+import re, time, secrets
 MAX_LOGO_BYTES = 5 * 1024 * 1024
 def valid_link(link):
     link = (link or "").strip()
@@ -24,8 +24,9 @@ def pick_logo(photo):
     if min(best.get("width") or 0, best.get("height") or 0) < 100:
         return None, "Logo too small — at least 100x100."
     return best["file_id"], None
-def new_slot(product, detail, until, inv_id=""):
-    return {"id": str(inv_id or int(time.time())), "product": product,
+def new_slot(product, detail, until, inv_id="", payer_uid=None):
+    return {"id": secrets.token_hex(8), "invoice_id": str(inv_id or ""),
+            "payer_uid": payer_uid, "product": product,
             "text": detail or "", "name": "", "link": "", "logo_file_id": None,
             "until": until, "approved": False, "status": "awaiting_logo"}
 def submit(slot, logo_file_id, name, link):
