@@ -1,6 +1,6 @@
 """Agent 76 group bot: Rose-style moderation + Cherry-style crypto tools, legit only.
 State persisted to Cloudflare D1 (agent76-state) when CF_D1_TOKEN set; state.json fallback."""
-import os, json, time, urllib.request
+import os, json, time, urllib.request, html
 from collections import defaultdict, deque
 TOKEN = os.environ.get("TG_BOT_TOKEN", "")
 state = {"groups": {}, "pending": {}, "feds": {}, "invoices": []}
@@ -19,7 +19,13 @@ def _d1_query(sql, params=None):
     if not data.get("success"): raise RuntimeError(str(data.get("errors"))[:300])
     return data["result"][0]["results"]
 def _serialize():
-    out = {"groups": {}, "feds": state.get("feds", {}), "invoices": state.get("invoices", [])[-200:]}
+    _invs = [i for i in state.get("invoices", []) if isinstance(i, dict)]
+    _open = [i for i in _invs if i.get("status") == "open"]
+    _closed = [i for i in _invs if i.get("status") != "open"][-200:]
+    out = {"groups": {}, "feds": state.get("feds", {}),
+           "invoices": _open + _closed,
+           "payment_alerts": state.get("payment_alerts", [])[-200:],
+           "evm_pay_cursor": state.get("evm_pay_cursor", {})}
     for cid, grp in state["groups"].items():
         out["groups"][cid] = {k: (sorted(v) if isinstance(v, set) else
             dict(v) if isinstance(v, defaultdict) else v)
@@ -63,8 +69,11 @@ def bot_users():
     paid = [i for i in state.get("invoices", []) if i.get("status") == "paid"]
     sol = sum(i.get("lamports", 0) for i in paid if not i.get("chain")) / 1e9
     eth = sum(i.get("wei", 0) for i in paid if i.get("chain") == "ethereum") / 1e18
+    pay_alerts = sum(1 for a in state.get("payment_alerts", [])
+                     if isinstance(a, dict) and not a.get("resolved"))
     return {"groups": len(groups), "premium_trial": premium,
             "ads_live": ads_live, "open_reports": _reports.counts().get("open", 0),
+            "payment_alerts": pay_alerts,
             "revenue_sol": round(sol, 9), "revenue_eth": round(eth, 9),
             "paid_invoices": len(paid),
             "groups_list": [
@@ -91,6 +100,8 @@ def _load():
         if data is None:
             with open(STATE_FILE) as f: data = json.load(f)
         state["feds"] = data.get("feds", {}); state["invoices"] = data.get("invoices", [])
+        state["payment_alerts"] = data.get("payment_alerts", [])
+        state["evm_pay_cursor"] = data.get("evm_pay_cursor", {})
         for cid, saved in (data.get("groups") or {}).items():
             grp = g(int(cid)) if cid.lstrip("-").isdigit() else g(cid)
             for k, v in saved.items():
@@ -171,6 +182,21 @@ def _api_media_bytes(method, field_name, filename, ctype, chat_id, data, caption
 def is_admin(chat_id, user_id):
     r = api("getChatMember", {"chat_id": chat_id, "user_id": user_id})
     return (r.get("result") or {}).get("status") in ("creator", "administrator")
+TEST_CHAT_IDS = {-1005623578150, -1006065137097}
+def _is_owner(uid):
+    owner = os.environ.get("AD_OWNER_ID")
+    return bool(owner) and str(uid) == str(owner)
+_check_last = {}
+def _check_rate_limited(chat_id, uid, now=None):
+    """10s cooldown per (chat, user) for /check. True if limited."""
+    now = time.time() if now is None else now
+    key = (chat_id, uid)
+    if now - _check_last.get(key, 0) < 10:
+        return True
+    _check_last[key] = now
+    if len(_check_last) > 5000:
+        _check_last.clear(); _check_last[key] = now
+    return False
 REPORT_BUTTON = {"inline_keyboard": [[
     {"text": "⚠️ Report a problem", "url": "https://t.me/Agent76AIBot?start=report"}]]}
 HELP = """🤖 Agent 76 group bot
@@ -210,6 +236,8 @@ def handle(update):
     text = msg.get("text") or ""
     if not chat_id: return {"ok": True}
     grp = g(chat_id)
+    if grp.get("trial_test") and chat_id not in TEST_CHAT_IDS:
+        grp["trial_test"] = False  # title-based test flag no longer honored
     if chat.get("type") in ("group", "supergroup"):
         if chat.get("title"): grp["title"] = chat["title"]
         grp.setdefault("first_seen", int(time.time()))
@@ -265,9 +293,10 @@ def handle(update):
             send(chat_id, "Admins only."); return {"ok": True}
         slot = next((a for a in reversed(grp.get("ads", []))
                      if isinstance(a, dict) and a.get("status") in ("awaiting_logo", "pending_approval", "rejected")
-                     and a.get("until", 0) > time.time()), None)
+                     and a.get("until", 0) > time.time()
+                     and (a.get("payer_uid") == uid or _is_owner(uid))), None)
         if not slot:
-            send(chat_id, "No paid ad/trending slot awaiting a logo. Buy: /advertise or /trend"); return {"ok": True}
+            send(chat_id, "No ad/trending slot of yours awaiting a logo (only the payer can submit). Buy: /advertise or /trend"); return {"ok": True}
         logo, why = _ads.pick_logo(msg.get("photo"))
         if why: send(chat_id, why); return {"ok": True}
         spec = caption[len("/adlogo"):].strip() if caption.startswith("/adlogo") else ""
@@ -283,7 +312,8 @@ def handle(update):
         import ads as _ads
         state["pending"].pop((chat_id, uid), None)
         slot_id, logo = state.get("pending_ad", {}).pop((chat_id, uid), (None, None))
-        slot = next((a for a in grp.get("ads", []) if isinstance(a, dict) and a.get("id") == slot_id), None)
+        slot = next((a for a in grp.get("ads", []) if isinstance(a, dict) and a.get("id") == slot_id
+                     and (a.get("payer_uid") == uid or _is_owner(uid))), None)
         if not slot or "|" not in text:
             send(chat_id, "Use: Name | https://t.me/yourchannel — resend photo with /adlogo caption."); return {"ok": True}
         name, link = [x.strip() for x in text.split("|", 1)]
@@ -368,8 +398,12 @@ def handle(update):
         send(chat_id, "Invite leaderboard\n" + "\n".join(f"{u}: {s}" for u, s in top) or "No invites tracked yet.")
     elif cmd == "/check" and not arg:
         state["pending"][(chat_id, uid)] = "/check"; send(chat_id, "Input contract address:")
-    elif cmd == "/check" and arg and arg.startswith("0x") and len(arg) == 42:
-        import evm, threading
+    elif cmd == "/check" and arg and arg.startswith("0x"):
+        import evm, threading, agent76_monitor as _mon
+        if _check_rate_limited(chat_id, uid):
+            send(chat_id, "⏳ One check per 10 seconds — try again shortly."); return {"ok": True}
+        if not _mon.is_evm_address(arg):
+            send(chat_id, "⚠️ Invalid Ethereum contract address (need 0x + 40 hex characters)."); return {"ok": True}
         send(chat_id, "🛰️ Checking exact contract…")
         def _run(cid=chat_id, a=arg):
             try:
@@ -388,6 +422,11 @@ def handle(update):
                 send(cid, f"⚠️ Check failed: {str(e)[:120]} — try again in a minute.")
         threading.Thread(target=_run, daemon=True).start()
     elif cmd == "/check" and arg:
+        if _check_rate_limited(chat_id, uid):
+            send(chat_id, "⏳ One check per 10 seconds — try again shortly."); return {"ok": True}
+        import agent76_monitor as _mon2
+        if not _mon2.is_solana_address(arg):
+            send(chat_id, "⚠️ Invalid Solana contract address (need a base58 mint, 32-44 characters)."); return {"ok": True}
         try:
             import checks, agent76_monitor as mon
             pairs = mon.fetch_dexscreener_pairs(arg); pair = mon.best_pair(pairs, arg)
@@ -411,16 +450,32 @@ def handle(update):
             reasons.extend(ex["fails"])
             if sell and sell["impact_pct"] > 50: reasons.append(f"sell simulation impact {sell['impact_pct']:.1f}% (exit trap)")
             holders_known = bool((report or {}).get("topHolders"))
-            if creator_pct is None and not holders_known: missing.append("creator/insider %")
+            # Age first: "established" label only for genuinely old tokens.
+            import datetime as _dt0
+            _times = [x.get("pairCreatedAt") for x in (pairs or [])
+                      if ((x.get("baseToken") or {}).get("address") == arg) and x.get("pairCreatedAt")]
+            _created_ms = min(_times) if _times else None
+            if not _created_ms and (report or {}).get("detectedAt"):
+                try:
+                    _created_ms = int(_dt0.datetime.fromisoformat(
+                        str(report["detectedAt"]).replace("Z", "+00:00")).timestamp() * 1000)
+                except Exception:
+                    _created_ms = None
+            age_days = (time.time() - _created_ms / 1000) / 86400 if _created_ms else None
+            if creator_pct is None: missing.append("creator/insider %")
             if top10 is None: missing.append("top-10 concentration")
             if flags.get("mint_authority_live") is None: missing.append("mint authority")
-            if not bs.get("measured"): missing.append("launch bundle/sniper window")
+            if flags.get("freeze_authority_live") is None: missing.append("freeze authority")
+            if not report or "token_extensions" not in report: missing.append("Token-2022 extensions")
+            if not sell: missing.append("sell simulation")
+            bundle_unmeasured = not bs.get("measured")
+            if bundle_unmeasured and not (age_days is not None and age_days > 7):
+                missing.append("launch bundle/sniper window")
             if not pair and not (report or {}).get("price"): missing.append("market data for this mint")
-            core_missing = [m for m in missing if m != "launch bundle/sniper window"]
             if reasons or verdict == "REJECTED": stamp = "⛔ FAILS CHECKS"
-            elif not core_missing and top10 is not None:
-                stamp = ("✅ PASSES CHECKS" if not missing else
-                         "✅ PASSES CHECKS (established token — launch window not measured)")
+            elif not missing and top10 is not None:
+                stamp = ("✅ PASSES CHECKS (established token — launch window not measured)"
+                         if bundle_unmeasured else "✅ PASSES CHECKS")
             else: stamp = "⚠️ INCOMPLETE CHECK — no red flags in measured data"
             # Token age from earliest exact-CA pair creation; RugCheck
             # first-detected as fallback. Labeled, never guessed.
@@ -465,7 +520,10 @@ def handle(update):
             try: price_line = f"${float(price):.6g}" if price else "unknown"
             except (TypeError, ValueError): price_line = f"${price}"
             bundle_line = (f"Bundle txs: {bs.get('bundle_tx_count')} | Sniper txs: {bs.get('sniper_tx_count')}"
-                           if bs.get("measured") else "Bundle/sniper: not measured (established token)")
+                           if bs.get("measured") else
+                           "Bundle/sniper: not measured (established token)"
+                           if age_days is not None and age_days > 7 else
+                           "Bundle/sniper: not measured")
             warn = list(ex["warnings"])
             if sell and 10 < sell["impact_pct"] <= 50: warn.append(f"sell impact {sell['impact_pct']:.1f}% on 0.1 SOL")
             why = "; ".join(reasons) if reasons else "no red flags found in measured data"
@@ -476,11 +534,11 @@ def handle(update):
             extra_lines = list(ex["lines"])
             extra_lines.append(f"Sell sim (0.1 SOL): impact {sell['impact_pct']:.2f}%" if sell else "Sell sim: not measured")
             extra_line = "\n" + "\n".join(extra_lines)
-            send(chat_id, f"🛰️ <a href=\"https://agent76.agent76ai.workers.dev\">Agent 76 check</a>\n{arg}\n{stamp}\n{name} (${symbol})\n{age_line}\nMarket cap: {money(mcap)}\nLiquidity ({pair_source}): {money(liq)}\nPrice: {price_line}\nCreator/insider: {pct(creator_pct)}\nTop-10: {pct(top10)}\n{bundle_line}{extra_line}\nWhy: {why}{risk_line}\nNot a guarantee. Not financial advice. DYOR.", parse_mode="HTML", link_preview_options={"is_disabled": True}, reply_markup=REPORT_BUTTON)
+            send(chat_id, f"🛰️ <a href=\"https://agent76.agent76ai.workers.dev\">Agent 76 check</a>\n{html.escape(str(arg))}\n{stamp}\n{html.escape(str(name))} (${html.escape(str(symbol))})\n{html.escape(age_line)}\nMarket cap: {money(mcap)}\nLiquidity ({html.escape(pair_source)}): {money(liq)}\nPrice: {html.escape(price_line)}\nCreator/insider: {pct(creator_pct)}\nTop-10: {pct(top10)}\n{html.escape(bundle_line)}{html.escape(extra_line)}\nWhy: {html.escape(why)}{html.escape(risk_line)}\nNot a guarantee. Not financial advice. DYOR.", parse_mode="HTML", link_preview_options={"is_disabled": True}, reply_markup=REPORT_BUTTON)
             try:
                 import ads as _ads; _ads.show(api, chat_id, grp, groups=state["groups"])
             except Exception: pass
-        except Exception as e: send(chat_id, f"Check failed: {e}")
+        except Exception as e: send(chat_id, f"Check failed: {str(e)[:120]}")
     elif cmd == "/trending":
         import ads as _ads
         rows = [f"🔥 {a['name']} — {a['link']}" for grp2 in state["groups"].values()
@@ -641,7 +699,7 @@ def handle(update):
             import trial as _trial
             bot_admin = is_admin(chat_id, 9079086453)
             count = (api("getChatMemberCount", {"chat_id": chat_id}).get("result"))
-            test_grp = "agent 76 test" in (chat.get("title") or "").lower()
+            test_grp = chat_id in TEST_CHAT_IDS
             ok, msg = _trial.claim(state, grp, chat_id, uid, count, bot_admin, test=test_grp)
             send(chat_id, msg)
             if ok: _save(force=True)
@@ -652,10 +710,10 @@ def handle(update):
             ch = arg.lower()
             if ch in ("eth", "ethereum"):
                 import evm; chain = "ethereum"
-                inv = evm.make_invoice(state, chat_id, "premium", chain)
+                inv = evm.make_invoice(state, chat_id, "premium", chain, uid=uid)
                 send(chat_id, "Premium = no ads, higher limits, scheduled broadcasts.\n" + evm.invoice_text(inv))
             else:
-                inv = payments.make_invoice(state, chat_id, "premium")
+                inv = payments.make_invoice(state, chat_id, "premium", uid=uid)
                 send(chat_id, "Premium = no ads, higher limits, scheduled broadcasts. Pay SOL below, or /premium eth.\n" + payments.invoice_text(inv))
     elif cmd in ("/warn", "/mute", "/unmute", "/kick", "/ban", "/unban") and target:
         if cmd == "/warn":
@@ -771,9 +829,9 @@ def handle(update):
         import payments; ch = arg.lower()
         if ch in ("eth", "ethereum"):
             import evm; chain = "ethereum"
-            send(chat_id, evm.invoice_text(evm.make_invoice(state, chat_id, "trending", chain)) + "\nNo fake volume, ever.")
+            send(chat_id, evm.invoice_text(evm.make_invoice(state, chat_id, "trending", chain, uid=uid)) + "\nNo fake volume, ever.")
         else:
-            inv = payments.make_invoice(state, chat_id, "trending")
+            inv = payments.make_invoice(state, chat_id, "trending", uid=uid)
             send(chat_id, payments.invoice_text(inv) + "\nOr /trend eth. No fake volume, ever.")
     elif cmd == "/advertise":
         import payments
@@ -781,9 +839,9 @@ def handle(update):
         ch = words[0].lower() if words else ""
         if ch in ("eth", "ethereum"):
             import evm; chain = "ethereum"
-            send(chat_id, evm.invoice_text(evm.make_invoice(state, chat_id, "ad", chain, " ".join(words[1:]))))
+            send(chat_id, evm.invoice_text(evm.make_invoice(state, chat_id, "ad", chain, " ".join(words[1:]), uid=uid)))
         else:
-            inv = payments.make_invoice(state, chat_id, "ad", (arg + " " + rest).strip())
+            inv = payments.make_invoice(state, chat_id, "ad", (arg + " " + rest).strip(), uid=uid)
             send(chat_id, payments.invoice_text(inv))
     elif cmd == "/adlogo":
         state["pending"][(chat_id, uid)] = "/adlogo"
@@ -793,12 +851,12 @@ def handle(update):
                 for a in grp.get("ads", []) if isinstance(a, dict)]
         send(chat_id, "Ad slots:\n" + ("\n".join(rows) or "none"))
     elif cmd in ("/adapprove", "/adreject"):
-        owner = os.environ.get("AD_OWNER_ID")
-        creator = (api("getChatMember", {"chat_id": chat_id, "user_id": uid}).get("result") or {}).get("status") == "creator"
-        if not ((owner and str(uid) == owner) or creator or chat.get("type") == "private"):
+        if not _is_owner(uid):
             send(chat_id, "Owner only.")
         else:
-            slot = next((a for a in grp.get("ads", []) if isinstance(a, dict) and a.get("id") == arg), None)
+            slot = next((a for g2 in state["groups"].values()
+                         for a in g2.get("ads", [])
+                         if isinstance(a, dict) and a.get("id") == arg), None)
             if not slot: send(chat_id, "Ad id not found. /adlist")
             elif cmd == "/adapprove" and slot.get("status") == "pending_approval":
                 slot["approved"] = True; slot["status"] = "live"
@@ -821,7 +879,15 @@ def handle(update):
         send(chat_id, "🔥 TRENDING (sponsored)\n" + ("\n".join(rows) or "No live trending slots. Buy: /trend"))
         _ads.show(api, chat_id, grp, groups=state["groups"])
     elif cmd == "/setpremium":
-        grp["premium"] = arg == "on"; send(chat_id, f"Premium {'active ✅' if grp['premium'] else 'off'}.")
+        if not _is_owner(uid):
+            send(chat_id, "Owner only.")
+        elif arg == "on":
+            grp["premium"] = True
+            grp["premium_until"] = max(grp.get("premium_until", 0), time.time() + 30 * 86400)
+            send(chat_id, "Premium active ✅ (30 days).")
+        else:
+            grp["premium"] = False; grp["premium_until"] = 0
+            send(chat_id, "Premium off.")
     else: send(chat_id, HELP)
     _save()
     return {"ok": True}
