@@ -49,6 +49,13 @@ def bot_users():
     premium = sum(1 for g in groups.values()
                   if g.get("premium") and g.get("premium_until", 0) > now)
     ads_live = sum(len(_ads.live_ads(g, now)) for g in groups.values())
+    for cid, g in groups.items():  # backfill names/member counts once
+        if not g.get("title"):
+            chat = (api("getChat", {"chat_id": int(cid)}).get("result") or {})
+            if chat.get("title"): g["title"] = chat["title"]
+            cnt = api("getChatMemberCount", {"chat_id": int(cid)}).get("result")
+            if isinstance(cnt, int):
+                g["member_count"] = cnt; g["member_count_at"] = int(now)
     paid = [i for i in state.get("invoices", []) if i.get("status") == "paid"]
     sol = sum(i.get("lamports", 0) for i in paid if not i.get("chain")) / 1e9
     eth = sum(i.get("wei", 0) for i in paid if i.get("chain") == "ethereum") / 1e18
