@@ -45,7 +45,10 @@ def bot_users():
     import ads as _ads, reports as _reports
     now = time.time()
     groups = {cid: g for cid, g in state["groups"].items()
-              if str(cid).lstrip("-").isdigit() and int(cid) < 0}
+              if str(cid).lstrip("-").isdigit() and int(cid) < 0
+              and not g.get("trial_test")
+              and "agent 76 test" not in (g.get("title") or "").lower()
+              and (g.get("title") or "").strip().lower() not in ("test 2", "test two")}
     premium = sum(1 for g in groups.values()
                   if g.get("premium") and g.get("premium_until", 0) > now)
     ads_live = sum(len(_ads.live_ads(g, now)) for g in groups.values())
