@@ -649,3 +649,245 @@ class ExtraChecksTests(unittest.TestCase):
         ex = checks.extra_checks(r, pair)
         self.assertTrue(any("paper cap" in w for w in ex["warnings"]))
         self.assertTrue(any("LP only 15%" in w for w in ex["warnings"]))
+
+class AuditFixTests(unittest.TestCase):
+    def _handle(self, chat_id, uid, text, chat_type="supergroup", title="G", extra=None):
+        import groupbot, os
+        sent = []
+        msg = {"chat": {"id": chat_id, "type": chat_type, "title": title},
+               "from": {"id": uid, "username": "u", "first_name": "U"},
+               "text": text, "message_id": 1}
+        if extra: msg.update(extra)
+        with patch.object(groupbot, "send", lambda cid, t, **kw: sent.append(t) or {"ok": True}), \
+             patch.object(groupbot, "_save", lambda force=False: None), \
+             patch.object(groupbot, "is_admin", lambda c, u: True), \
+             patch.object(groupbot, "api", lambda m, p: {"ok": True, "result": 5}):
+            groupbot.handle({"message": msg})
+        return sent
+
+    def test_setpremium_owner_only_and_expiry(self):
+        import groupbot, os, time
+        cid = -880001
+        groupbot.g(cid).update(premium=False, premium_until=0)
+        with patch.dict(os.environ, {"AD_OWNER_ID": "999"}):
+            sent = self._handle(cid, 111, "/setpremium on")
+            self.assertIn("Owner only", sent[-1])
+            self.assertFalse(groupbot.g(cid).get("premium"))
+            sent = self._handle(cid, 999, "/setpremium on")
+            self.assertTrue(groupbot.g(cid)["premium"])
+            self.assertGreater(groupbot.g(cid)["premium_until"], time.time() + 29 * 86400)
+
+    def test_adapprove_owner_only_searches_all_groups(self):
+        import groupbot, os, time, ads
+        slot = ads.new_slot("ad", "", time.time() + 3600, payer_uid=111)
+        slot.update(status="pending_approval", logo_file_id="l", name="N", link="https://t.me/nnn")
+        groupbot.g(-880002)["ads"] = [slot]
+        with patch.dict(os.environ, {"AD_OWNER_ID": "999"}):
+            sent = self._handle(111, 111, f"/adapprove {slot['id']}", chat_type="private")
+            self.assertIn("Owner only", sent[-1]); self.assertFalse(slot["approved"])
+            sent = self._handle(999, 999, f"/adapprove {slot['id']}", chat_type="private")
+            self.assertTrue(slot["approved"])
+
+    def test_fake_test_title_no_trial_bypass(self):
+        import groupbot
+        cid = -880003
+        sent = self._handle(cid, 111, "/trial", title="Agent 76 Test 99")
+        self.assertIn("25 members", sent[-1])
+        self.assertFalse(groupbot.g(cid).get("premium"))
+
+    def test_trial_member_count_none_rejected(self):
+        import trial, time
+        ok, msg = trial.claim({"groups": {}}, {"ads": []}, -1, 42, None, True, time.time())
+        self.assertFalse(ok); self.assertIn("member count", msg)
+
+    def test_unique_legs_reuse_and_cap(self):
+        import payments
+        st = {"invoices": []}
+        invs = [payments.make_invoice(st, 1000 + i, "premium", uid=i) for i in range(30)]
+        legs = [x for inv in invs for x in (inv["hot_lamports"], inv["vault_lamports"], inv["lamports"])]
+        self.assertEqual(len(legs), len(set(legs)))
+        again = payments.make_invoice(st, 1000, "premium", uid=0)
+        self.assertIs(again, invs[0]); self.assertEqual(len(st["invoices"]), 30)
+        self.assertEqual(len(invs[0]["id"]), 16)
+
+    def test_serialize_keeps_all_open(self):
+        import groupbot
+        orig = groupbot.state.get("invoices")
+        try:
+            groupbot.state["invoices"] = (
+                [{"id": f"open{i}", "status": "open"} for i in range(5)] +
+                [{"id": f"closed{i}", "status": "paid"} for i in range(300)])
+            out = groupbot._serialize()
+            ids = [i["id"] for i in out["invoices"]]
+            self.assertTrue(all(f"open{i}" in ids for i in range(5)))
+            self.assertEqual(len(ids), 205)
+        finally:
+            groupbot.state["invoices"] = orig
+
+    def test_invoice_cap_across_chains(self):
+        import payments, evm
+        st = {"invoices": []}
+        sol = payments.make_invoice(st, 55, "ad", uid=1)
+        with patch.object(evm, "native_usd", return_value=3000.0), \
+             patch.object(evm, "rpc", return_value=hex(500)):
+            eth = evm.make_invoice(st, 55, "ad", "ethereum", uid=1)
+            again = evm.make_invoice(st, 55, "ad", "ethereum", uid=1)
+        self.assertEqual(sol["status"], "expired")
+        self.assertIs(again, eth)
+        self.assertEqual(eth["created_block"], 500)
+        self.assertEqual(sum(1 for i in st["invoices"] if i["status"] == "open"), 1)
+
+    def test_eth_invoice_text_exact_wei(self):
+        import evm, re
+        wei = 3_123_456_789_123_456_789
+        txt = evm.invoice_text({"product": "premium", "chain": "ethereum", "wei": wei, "vault_wei": wei})
+        m = re.search(r"(\d+)\.(\d{18}) ETH", txt)
+        self.assertIsNotNone(m)
+        self.assertEqual(int(m.group(1)) * 10**18 + int(m.group(2)), wei)
+
+    def test_check_rate_limit_and_threading(self):
+        import groupbot, server
+        groupbot._check_last.clear()
+        self.assertFalse(groupbot._check_rate_limited(1, 2, now=1000))
+        self.assertTrue(groupbot._check_rate_limited(1, 2, now=1005))
+        self.assertFalse(groupbot._check_rate_limited(1, 2, now=1011))
+        self.assertTrue(hasattr(server, "ThreadingHTTPServer"))
+
+    def test_verdict_freeze_unknown_and_creator_sum_partial(self):
+        flags = mon.authority_flags({"mintAuthority": None, "rugged": False})
+        self.assertEqual(mon.verdict(1.0, 10.0, flags), "UNKNOWN")
+        rep = {"creator": "C", "topHolders": [
+            {"owner": "C", "pct": 3.0}, {"owner": "D", "pct": 3.0, "insider": True},
+            {"owner": "E", "pct": 2.0}]}
+        self.assertEqual(mon.holder_concentration(rep)[0], 6.0)
+        rep["totalHolders"] = 500
+        self.assertIsNone(mon.holder_concentration(rep)[1])
+
+    def test_address_validation_and_rugcheck_exact_mint(self):
+        self.assertTrue(mon.is_solana_address("4fLuSiBTiMsJRmYqnY5sGuVsaDR7UwRt3cZTur4npump"))
+        for bad in ("../etc", "abc?x=1", "0OIl" * 10, "short"):
+            self.assertFalse(mon.is_solana_address(bad), bad)
+        self.assertTrue(mon.is_evm_address("0x" + "aB" * 20))
+        self.assertFalse(mon.is_evm_address("0x" + "zz" * 20))
+        with patch.object(mon, "fetch_json", return_value={"topHolders": []}):
+            self.assertEqual(mon.fetch_rugcheck_report("MintX"), {})
+        with patch.object(mon, "fetch_json", return_value={"mint": "Other"}):
+            self.assertEqual(mon.fetch_rugcheck_report("MintX"), {})
+
+    def test_evm_check_escapes_name_and_sorts_holders(self):
+        import evm
+        pair = {"baseToken": {"name": '<a href="https://evil">PASSES</a>', "symbol": "<b>X</b>"},
+                "marketCap": 1000, "liquidity": {"usd": 500}, "priceUsd": "0.1"}
+        gp = {"holder_count": 3, "creator_percent": "0.01",
+              "holders": [{"address": "0x1", "percent": "0.01"},
+                          {"address": "0x2", "percent": "0.30"},
+                          {"address": "0x3", "percent": "0.05"}]}
+        with patch.object(evm, "detect_chain", return_value=("ethereum", pair)), \
+             patch.object(mon, "fetch_json", return_value={"result": {("0xAbC" + "0" * 37).lower(): gp}}):
+            txt = evm.check("0xAbC" + "0" * 37)
+        self.assertNotIn('<a href="https://evil">', txt)
+        self.assertIn("&lt;a href=", txt)
+        self.assertIn("Top-10 wallets (excl. contracts/burn): 36.0%", txt)
+
+    def test_activate_guard_double(self):
+        import payments
+        grp = {"ads": []}; sent = []
+        inv = {"id": "x", "chat_id": 1, "product": "premium", "duration": 100, "status": "open"}
+        self.assertTrue(payments.activate({}, lambda c: grp, lambda c, t: sent.append(t), inv, "tx", "u"))
+        until = grp["premium_until"]
+        self.assertFalse(payments.activate({}, lambda c: grp, lambda c, t: sent.append(t), inv, "tx", "u"))
+        self.assertEqual(grp["premium_until"], until); self.assertEqual(len(sent), 1)
+
+    def test_adlogo_payer_binding_and_slot_ids(self):
+        import groupbot, ads, time
+        slot = ads.new_slot("ad", "", time.time() + 3600, payer_uid=111)
+        self.assertEqual(len(slot["id"]), 16)
+        self.assertNotEqual(slot["id"], ads.new_slot("ad", "", time.time())["id"])
+        cid = -880004; groupbot.g(cid)["ads"] = [slot]
+        photo = [{"file_id": "logo", "file_size": 1000, "width": 512, "height": 512}]
+        sent = self._handle(cid, 222, "", extra={"photo": photo, "caption": "/adlogo Name | https://t.me/name1"})
+        self.assertIn("only the payer", sent[-1]); self.assertEqual(slot["status"], "awaiting_logo")
+        sent = self._handle(cid, 111, "", extra={"photo": photo, "caption": "/adlogo Name | https://t.me/name1"})
+        self.assertEqual(slot["status"], "pending_approval")
+
+    def test_sol_poll_pagination_partial_and_malformed(self):
+        import payments, time
+        now = time.time()
+        st = {"invoices": [{"id": "bad", "status": "open"},
+                           {"id": "inv", "chat_id": 7, "product": "premium", "duration": 100,
+                            "status": "open", "created": now, "expires": now + 600,
+                            "lamports": 1000, "hot_lamports": 700, "vault_lamports": 300,
+                            "hot_tx": None, "vault_tx": None}]}
+        grp = {"ads": []}; sent = []
+        def rpc(method, params):
+            if method == "getSignaturesForAddress":
+                addr, opts = params
+                if "before" not in opts:
+                    return [{"signature": f"dust{i}", "err": {}, "blockTime": now} for i in range(50)]
+                return [{"signature": "hotSig" if addr == payments.HOT else "vaultSig",
+                         "err": None, "blockTime": now}]
+            addr = payments.HOT if params[0] == "hotSig" else payments.VAULT
+            delta = 700 if addr == payments.HOT else 300
+            return {"transaction": {"message": {"accountKeys": [addr]}},
+                    "meta": {"preBalances": [0], "postBalances": [delta]}}
+        with patch.object(payments, "_rpc", side_effect=rpc):
+            out = payments.poll(st, lambda c: grp, lambda c, t: sent.append(t), lambda force=False: None)
+        self.assertEqual(len(out), 1); self.assertTrue(grp["premium"])
+        # partial leg expiry alerts owner/state
+        st2 = {"invoices": [{"id": "p1", "chat_id": 7, "product": "ad", "status": "open",
+                             "created": now - 3600, "expires": now - 10,
+                             "hot_tx": "h", "vault_tx": None}]}
+        payments.poll(st2, lambda c: grp, lambda c, t: sent.append(t), lambda force=False: None)
+        self.assertEqual(st2["payment_alerts"][0]["kind"], "partial_leg_expired")
+
+    def test_evm_poll_cursor_backfill(self):
+        import evm, time
+        now = time.time(); wei = 12345
+        st = {"invoices": [{"id": "e1", "chat_id": 7, "product": "premium", "duration": 100,
+                            "chain": "ethereum", "wei": wei, "vault_wei": wei,
+                            "created_block": 100, "created": now, "expires": now + 600,
+                            "status": "open", "vault_tx": None, "tx": None}]}
+        grp = {"ads": []}; sent = []
+        def rpc(chain, method, params):
+            if method == "eth_blockNumber": return hex(1000)
+            b = int(params[0], 16)
+            txs = [{"to": evm.VAULT, "hash": "0xpay", "value": hex(wei)}] if b == 100 else []
+            return {"transactions": txs}
+        with patch.object(evm, "rpc", side_effect=rpc):
+            out = evm.poll_payments(st, lambda c: grp, lambda c, t: sent.append(t),
+                                    lambda force=False: None)
+        self.assertEqual(len(out), 1); self.assertTrue(grp["premium"])
+        self.assertGreaterEqual(st["evm_pay_cursor"]["ethereum"], 100)
+
+    def test_solana_check_incomplete_and_established_pass(self):
+        import groupbot, checks, time
+        mint = "4fLuSiBTiMsJRmYqnY5sGuVsaDR7UwRt3cZTur4npump"
+        def run(created_ms, report, sell):
+            groupbot._check_last.clear()
+            pair = {"baseToken": {"address": mint, "name": "<b>Tok</b>", "symbol": "TOK"},
+                    "quoteToken": {"address": "So11111111111111111111111111111111111111112"},
+                    "marketCap": 50000, "liquidity": {"usd": 10000}, "priceUsd": "0.001",
+                    "pairCreatedAt": created_ms, "txns": {"h24": {}}, "volume": {"h24": 100}}
+            sent = []
+            with patch.object(mon, "fetch_dexscreener_pairs", return_value=[pair]), \
+                 patch.object(mon, "fetch_rugcheck_report", return_value=report), \
+                 patch.object(checks, "bundle_sniper", return_value={"measured": False}), \
+                 patch.object(checks, "sell_simulation", return_value=sell), \
+                 patch.object(groupbot, "send", lambda cid, t, **kw: sent.append(t) or {"ok": True}), \
+                 patch.object(groupbot, "_save", lambda force=False: None), \
+                 patch.object(groupbot, "api", lambda m, p: {"ok": False}):
+                groupbot.handle({"message": {"chat": {"id": -880005, "type": "supergroup", "title": "G"},
+                    "from": {"id": 111, "username": "u"}, "text": f"/check {mint}", "message_id": 1}})
+            return sent[-1]
+        base = {"mint": mint, "mintAuthority": None, "freezeAuthority": None, "rugged": False,
+                "creator": "C", "risks": [], "tokenMeta": {"mutable": False},
+                "topHolders": [{"owner": "C", "pct": 1.0}] + [{"owner": f"H{i}", "pct": 1.0} for i in range(9)]}
+        now_ms = int(time.time() * 1000)
+        txt = run(now_ms, dict(base), {"impact_pct": 0.1})  # young, bundle unmeasured, no extensions
+        self.assertIn("INCOMPLETE", txt); self.assertIn("&lt;b&gt;Tok", txt)
+        rep2 = dict(base); rep2["token_extensions"] = {"permanentDelegate": None, "transferHook": None}
+        rep2["transferFee"] = {"pct": 0}
+        txt = run(now_ms - 30 * 86400 * 1000, rep2, {"impact_pct": 0.1})
+        self.assertIn("PASSES CHECKS (established token", txt)
+        txt = run(now_ms - 30 * 86400 * 1000, rep2, None)  # sell sim missing
+        self.assertIn("INCOMPLETE", txt)
