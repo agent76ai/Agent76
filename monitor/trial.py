@@ -35,7 +35,10 @@ def claim(state, grp, chat_id, uid, member_count, bot_is_admin, now=None, test=F
     if not bot_is_admin:
         return False, ("Make @Agent76AIBot an admin in this group first, "
                        "then send /trial again.")
-    if not test and member_count is not None and member_count < MIN_MEMBERS:
+    if not test and member_count is None:
+        return False, ("Couldn't verify this group's member count — "
+                       "send /trial again in a minute.")
+    if not test and member_count < MIN_MEMBERS:
         return False, (f"Founding trial is for real communities — this group needs "
                        f"at least {MIN_MEMBERS} members (now {member_count}). "
                        "Grow it and send /trial again.")
@@ -47,7 +50,7 @@ def claim(state, grp, chat_id, uid, member_count, bot_is_admin, now=None, test=F
     grp["trial_test"] = bool(test)
     import ads as _ads
     slot = _ads.new_slot("ad", "Founding trial free logo ad",
-                         now + DAYS * 86400, f"trial-{chat_id}")
+                         now + DAYS * 86400, "", payer_uid=uid)
     slot["founding_trial"] = True
     grp.setdefault("ads", []).append(slot)
     left = CAP - claimed_count(state)
