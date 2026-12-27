@@ -399,7 +399,7 @@ def handle(update):
             creator_pct, top10 = mon.holder_concentration(report)
             flags = mon.authority_flags(report)
             verdict = mon.verdict(creator_pct, top10, flags)
-            bs = checks.bundle_sniper(arg); fv = checks.fake_volume(pair); ch = checks.creator_history(report)
+            bs = checks.bundle_sniper(arg); fv = checks.fake_volume(pair); ch = checks.creator_history(report); ex = checks.extra_checks(report, pair, arg); sell = checks.sell_simulation(arg, pairs, report)
             reasons = []; missing = []
             if flags.get("mint_authority_live"): reasons.append("mint authority LIVE")
             if flags.get("freeze_authority_live"): reasons.append("freeze authority LIVE")
@@ -408,6 +408,8 @@ def handle(update):
             if bs.get("measured") and (bs.get("bundle_tx_count") or 0) >= 10: reasons.append(f"launch bundle txs {bs['bundle_tx_count']}")
             if fv.get("wash_flags"): reasons.append("wash flags: " + ", ".join(fv["wash_flags"]))
             if ch.get("rugged"): reasons.append("flagged rugged")
+            reasons.extend(ex["fails"])
+            if sell and sell["impact_pct"] > 50: reasons.append(f"sell simulation impact {sell['impact_pct']:.1f}% (exit trap)")
             holders_known = bool((report or {}).get("topHolders"))
             if creator_pct is None and not holders_known: missing.append("creator/insider %")
             if top10 is None: missing.append("top-10 concentration")
@@ -464,11 +466,17 @@ def handle(update):
             except (TypeError, ValueError): price_line = f"${price}"
             bundle_line = (f"Bundle txs: {bs.get('bundle_tx_count')} | Sniper txs: {bs.get('sniper_tx_count')}"
                            if bs.get("measured") else "Bundle/sniper: not measured (established token)")
+            warn = list(ex["warnings"])
+            if sell and 10 < sell["impact_pct"] <= 50: warn.append(f"sell impact {sell['impact_pct']:.1f}% on 0.1 SOL")
             why = "; ".join(reasons) if reasons else "no red flags found in measured data"
+            if warn: why += " | warnings: " + "; ".join(warn)
             if missing and not reasons: why += " | not measured: " + ", ".join(missing)
             risks = ch.get("risks") or []
             risk_line = ("\nRugCheck risks: " + "; ".join(risks)) if risks else ""
-            send(chat_id, f"🛰️ <a href=\"https://agent76.agent76ai.workers.dev\">Agent 76 check</a>\n{arg}\n{stamp}\n{name} (${symbol})\n{age_line}\nMarket cap: {money(mcap)}\nLiquidity ({pair_source}): {money(liq)}\nPrice: {price_line}\nCreator/insider: {pct(creator_pct)}\nTop-10: {pct(top10)}\n{bundle_line}\nWhy: {why}{risk_line}\nNot a guarantee. Not financial advice. DYOR.", parse_mode="HTML", link_preview_options={"is_disabled": True}, reply_markup=REPORT_BUTTON)
+            extra_lines = list(ex["lines"])
+            extra_lines.append(f"Sell sim (0.1 SOL): impact {sell['impact_pct']:.2f}%" if sell else "Sell sim: not measured")
+            extra_line = "\n" + "\n".join(extra_lines)
+            send(chat_id, f"🛰️ <a href=\"https://agent76.agent76ai.workers.dev\">Agent 76 check</a>\n{arg}\n{stamp}\n{name} (${symbol})\n{age_line}\nMarket cap: {money(mcap)}\nLiquidity ({pair_source}): {money(liq)}\nPrice: {price_line}\nCreator/insider: {pct(creator_pct)}\nTop-10: {pct(top10)}\n{bundle_line}{extra_line}\nWhy: {why}{risk_line}\nNot a guarantee. Not financial advice. DYOR.", parse_mode="HTML", link_preview_options={"is_disabled": True}, reply_markup=REPORT_BUTTON)
             try:
                 import ads as _ads; _ads.show(api, chat_id, grp, groups=state["groups"])
             except Exception: pass
