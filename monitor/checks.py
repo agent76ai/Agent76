@@ -12,8 +12,8 @@ def early_buyers(mint, limit=50, max_pages=None, page_size=1000):
     must not be guessed from recent transactions.
     """
     if max_pages is None:
-        max_pages = 200 if os.environ.get("HELIUS_API_KEY") else 3
-    deadline = time.time() + (60 if os.environ.get("HELIUS_API_KEY") else 25)
+        max_pages = 60 if os.environ.get("HELIUS_API_KEY") else 3
+    deadline = time.time() + 20
     sigs = []
     before = None
     try:
