@@ -585,7 +585,9 @@ def handle(update):
             except (TypeError, ValueError): price_line = f"${price}"
             bundle_line = (f"Bundle txs: {bs.get('bundle_tx_count')} | Sniper txs: {bs.get('sniper_tx_count')}"
                            if bs.get("measured") else
-                           "Bundle/sniper: not measured (established token)"
+                           ("Bundle/sniper: launch window passed — token age makes it moot, holder distribution measured instead"
+                            if (age_days is not None and age_days > 7) else
+                            "Bundle/sniper: not measured")
                            if age_days is not None and age_days > 7 else
                            "Bundle/sniper: not measured")
             warn = list(ex["warnings"])
