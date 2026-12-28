@@ -76,21 +76,23 @@ def extra_checks(report, pair, mint=None):
 
     Returns dict with display lines, fail reasons, warnings. Missing data
     yields no line and no verdict change (never invented)."""
-    out = {"lines": [], "fails": [], "warnings": []}
+    out = {"lines": [], "fails": [], "warnings": [], "fee_pct": 0.0, "mutable": None,
+           "lp_locked_pct": None, "liq_ratio": None, "boosts": 0, "traps": []}
     report = report or {}
     ext = report.get("token_extensions") or {}
     tf = report.get("transferFee") or {}
     # 1. Token-2022 traps
     if ext.get("permanentDelegate"):
-        out["fails"].append("permanent delegate LIVE (can seize/burn holder tokens)")
+        out["fails"].append("permanent delegate LIVE (can seize/burn holder tokens)"); out["traps"].append("permanent delegate LIVE")
     if ext.get("transferHook"):
-        out["fails"].append("transfer hook LIVE (sells can be blocked)")
+        out["fails"].append("transfer hook LIVE (sells can be blocked)"); out["traps"].append("transfer hook LIVE")
     if ext.get("nonTransferable"):
-        out["fails"].append("non-transferable token (cannot sell)")
+        out["fails"].append("non-transferable token (cannot sell)"); out["traps"].append("non-transferable")
     try:
         fee_pct = float(tf.get("pct") or 0)
     except (TypeError, ValueError):
         fee_pct = 0.0
+    out["fee_pct"] = fee_pct
     if fee_pct > 10:
         out["fails"].append(f"transfer fee {fee_pct:g}% on every move")
     elif fee_pct > 0:
@@ -103,6 +105,7 @@ def extra_checks(report, pair, mint=None):
     # 2. Mutable metadata
     meta = report.get("tokenMeta") or {}
     if meta:
+        out["mutable"] = bool(meta.get("mutable"))
         if meta.get("mutable"):
             out["warnings"].append("mutable metadata (name/links can change)")
             out["lines"].append("Metadata: MUTABLE (update authority live)")
@@ -117,6 +120,7 @@ def extra_checks(report, pair, mint=None):
         if best is None or usd > best[0]:
             best = (usd, lp.get("lpLockedPct"), mk.get("marketType"))
     if best and best[1] is not None:
+        out["lp_locked_pct"] = best[1]
         out["lines"].append(f"LP locked/burned: {best[1]:g}% (deepest market, RugCheck)")
         if best[1] < 50:
             out["warnings"].append(f"LP only {best[1]:g}% locked/burned")
@@ -126,10 +130,12 @@ def extra_checks(report, pair, mint=None):
         mcap = pair.get("marketCap") or pair.get("fdv")
         if liq and mcap:
             ratio = liq / mcap * 100
+            out["liq_ratio"] = ratio
             out["lines"].append(f"Liquidity/mcap: {ratio:.2f}%")
             if ratio < 1:
                 out["warnings"].append(f"paper cap: liquidity only {ratio:.2f}% of mcap")
         boosts = (pair.get("boosts") or {}).get("active")
+        out["boosts"] = boosts or 0
         if boosts:
             out["lines"].append(f"DEX boosts active: {boosts} (paid visibility, not safety)")
     return out
@@ -158,3 +164,20 @@ def sell_simulation(mint, pair, report, timeout=6):
         return {"impact_pct": impact, "out_lamports": int(q.get("outAmount") or 0)}
     except Exception:
         return None
+
+def trust_score(deductions, caps):
+    """0-100 Trust Score from measured checks only.
+
+    deductions: [(label, points)] measured red flags.
+    caps: [(label, cap)] missing data — caps the score, never boosts it.
+    Hard traps pass a cap of 10 so no clean checks can farm points back."""
+    score = 100 - sum(p for _, p in deductions)
+    cap = min([c for _, c in caps], default=100)
+    score = max(0, min(100, score, cap))
+    band = ("Strong" if score >= 80 else "Watch" if score >= 60
+            else "Risky" if score >= 40 else "Avoid")
+    parts = [f"{label} -{p}" for label, p in deductions if p]
+    parts += [(f"{label} (hard trap, capped at {c})" if c <= 10 else f"{label} (capped at {c})" if label.startswith("verdict") else f"{label} not measured (cap {c})") for label, c in caps if c < 100]
+    return {"score": score, "band": band,
+            "line": f"Trust Score: {score}/100 ({band})",
+            "breakdown": "; ".join(parts) if parts else "all measured checks clean"}
