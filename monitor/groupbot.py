@@ -25,7 +25,8 @@ def _serialize():
     out = {"groups": {}, "feds": state.get("feds", {}),
            "invoices": _open + _closed,
            "payment_alerts": state.get("payment_alerts", [])[-200:],
-           "evm_pay_cursor": state.get("evm_pay_cursor", {})}
+           "evm_pay_cursor": state.get("evm_pay_cursor", {}),
+           "bundle_cache": state.get("bundle_cache", {})}
     for cid, grp in state["groups"].items():
         out["groups"][cid] = {k: (sorted(v) if isinstance(v, set) else
             dict(v) if isinstance(v, defaultdict) else v)
@@ -102,6 +103,7 @@ def _load():
         state["feds"] = data.get("feds", {}); state["invoices"] = data.get("invoices", [])
         state["payment_alerts"] = data.get("payment_alerts", [])
         state["evm_pay_cursor"] = data.get("evm_pay_cursor", {})
+        state["bundle_cache"] = data.get("bundle_cache", {})
         for cid, saved in (data.get("groups") or {}).items():
             grp = g(int(cid)) if cid.lstrip("-").isdigit() else g(cid)
             for k, v in saved.items():
@@ -463,7 +465,12 @@ def handle(update):
             creator_pct, top10 = mon.holder_concentration(report)
             flags = mon.authority_flags(report)
             verdict = mon.verdict(creator_pct, top10, flags)
-            bs = checks.bundle_sniper(arg); fv = checks.fake_volume(pair); ch = checks.creator_history(report); ex = checks.extra_checks(report, pair, arg); sell = checks.sell_simulation(arg, pairs, report)
+            _bc = state.setdefault("bundle_cache", {})
+            bs = _bc.get(arg) or checks.bundle_sniper(arg)
+            if bs.get("measured") and arg not in _bc:
+                _bc[arg] = {k: bs.get(k) for k in ("bundle_tx_count","sniper_tx_count","checked_txs","first_slot","measured")}
+                if len(_bc) > 500: _bc.pop(next(iter(_bc)))
+                _save(); fv = checks.fake_volume(pair); ch = checks.creator_history(report); ex = checks.extra_checks(report, pair, arg); sell = checks.sell_simulation(arg, pairs, report)
             reasons = []; missing = []
             if flags.get("mint_authority_live"): reasons.append("mint authority LIVE")
             if flags.get("freeze_authority_live"): reasons.append("freeze authority LIVE")
