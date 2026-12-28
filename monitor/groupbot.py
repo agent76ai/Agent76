@@ -470,7 +470,8 @@ def handle(update):
             if bs.get("measured") and arg not in _bc:
                 _bc[arg] = {k: bs.get(k) for k in ("bundle_tx_count","sniper_tx_count","checked_txs","first_slot","measured")}
                 if len(_bc) > 500: _bc.pop(next(iter(_bc)))
-                _save(); fv = checks.fake_volume(pair); ch = checks.creator_history(report); ex = checks.extra_checks(report, pair, arg); sell = checks.sell_simulation(arg, pairs, report)
+                _save()
+            fv = checks.fake_volume(pair); ch = checks.creator_history(report); ex = checks.extra_checks(report, pair, arg); sell = checks.sell_simulation(arg, pairs, report)
             reasons = []; missing = []
             if flags.get("mint_authority_live"): reasons.append("mint authority LIVE")
             if flags.get("freeze_authority_live"): reasons.append("freeze authority LIVE")
