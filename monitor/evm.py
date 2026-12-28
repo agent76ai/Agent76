@@ -420,7 +420,7 @@ def check(contract):
                 "launch, normal on older tokens with exchange/treasury wallets")
     if missing: why += " | not measured: " + ", ".join(missing)
     return (f"🛰️ <a href=\"https://agent76.agent76ai.workers.dev\">Agent 76 check</a> ({chain.upper()})\n"
-            f"<code>{html.escape(str(contract))}</code>\n{stamp}\n{ts["line"]}\n{html.escape(str(name))} (${html.escape(str(symbol))})\n{age_line}\n"
+            f"<code>{html.escape(str(contract))}</code>\n{stamp}\n<b>{ts["line"]}</b>\n{html.escape(str(name))} (${html.escape(str(symbol))})\n{age_line}\n"
             f"Market cap: {money(mcap)}\nLiquidity ({pair.get(chr(95)+"liq_label", "top pair, DexScreener")}): {money(liq)}\n"
             f"Price: {price_line}\n"
             f"Creator: {str(creator_pct) + '%' if creator_pct is not None else 'unknown'}\n"
