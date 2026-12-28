@@ -201,6 +201,7 @@ REPORT_BUTTON = {"inline_keyboard": [[
     {"text": "⚠️ Report a problem", "url": "https://t.me/Agent76AIBot?start=report"}]]}
 HELP = """🤖 Agent 76 group bot
 /check <contract> — launch check. PASSES=measured clean, FAILS=red flag, INCOMPLETE=a data source didn't answer (no data is not a pass). Trust Score 0-100 from measured checks; missing data caps it
+/scoring — how the Trust Score is built
 /report <problem> — report a bot/checker problem to the Agent 76 team
 /trial — founding groups: 14 days premium + free logo ad (first 20 groups, group admins)
 /rules /setrules <text> /welcome <text> /note <name> <text> /get <name>
@@ -213,6 +214,28 @@ HELP = """🤖 Agent 76 group bot
 /invitelink /portallink /raidstop /raidproof <link> /schedule <min> <text>
 /newfed <name> /joinfed <name> /fban /funban /export /trend /advertise /premium /help
 /adlogo (photo caption: Name | https://link) /trending /adlist /adapprove <id> /adreject <id>"""
+
+SCORING = """🎯 <b>How the Trust Score works</b>
+
+Every /check scores the token <b>0–100</b> next to the verdict:
+🟢 80–100 Strong · 🟡 60–79 Watch · 🟠 40–59 Risky · 🔴 0–39 Avoid
+
+<b>Start at 100. Subtract for measured red flags:</b>
+• Mint/freeze authority live: −35 each
+• Creator/insider over 5%: −20 to −30
+• Top-10 over 40%: −25 (30–40%: −10, 20–30%: −5)
+• Launch bundle / wash flags: −20
+• Transfer fee over 10%: −30 (any fee: −10)
+• LP under 50% locked/burned: −15
+• Paper-cap liquidity: −15
+• Sell impact 10–50%: −15
+• Mutable metadata: −5 · DEX boosts: −2
+
+<b>Missing data caps the score, never boosts it.</b> No sell sim or bundle data caps at 85, missing authorities/concentration at 69.
+
+<b>Hard traps cap at 10</b> — honeypot, permanent delegate, transfer hook, non-transferable, sell exit trap. A FAILS verdict caps at 59, so the score never contradicts the stamp.
+
+Measured checks only. Exact contract only. Not a guarantee. DYOR."""
 
 def _x_post_id(link):
     import re
@@ -379,6 +402,8 @@ def handle(update):
                       "Never send your seed phrase or private key.")
     elif cmd == "/help" or cmd == "/start":
         send(chat_id, HELP, reply_markup=REPORT_BUTTON)
+    elif cmd == "/scoring":
+        send(chat_id, SCORING, parse_mode="HTML", reply_markup=REPORT_BUTTON)
     elif cmd == "/verify":
         pending = grp["unverified"].get(str(uid)) or {}
         if pending.get("answer") and arg != pending["answer"]:
