@@ -376,6 +376,29 @@ def check(contract):
     if reasons: stamp = "⛔ FAILS CHECKS"
     elif not missing: stamp = "✅ PASSES CHECKS (EVM — bundle/sniper window not measured)"
     else: stamp = "⚠️ INCOMPLETE CHECK — no red flags in measured data"
+    import checks as _checks
+    _ded, _caps = [], [("bundle/sniper window", 90)]
+    if flag("is_honeypot"): _caps.append(("HONEYPOT", 10))
+    for _k, _label in [("buy_tax", "buy tax"), ("sell_tax", "sell tax")]:
+        try:
+            _t = float(gp.get(_k) or 0) * 100
+            if _t > 10: _ded.append((f"{_label} {_t:.1f}%", 30))
+            elif _t > 0: _ded.append((f"{_label} {_t:.1f}%", 5))
+        except (TypeError, ValueError): pass
+    if flag("is_mintable") and str(gp.get("owner_address") or "").strip("0x0"): _ded.append(("mintable, owner not renounced", 25))
+    if flag("can_take_back_ownership"): _ded.append(("ownership can be taken back", 25))
+    if flag("hidden_owner"): _ded.append(("hidden owner", 20))
+    if flag("selfdestruct"): _ded.append(("self-destruct in contract", 30))
+    if flag("transfer_pausable"): _ded.append(("transfers can be paused", 20))
+    if top10 is not None and top10 > 40 and age_days <= 365: _ded.append((f"top-10 {top10}%", 25))
+    elif top10 is not None and top10 > 30: _ded.append((f"top-10 {top10}%", 10))
+    elif top10 is not None and top10 > 20: _ded.append((f"top-10 {top10}%", 5))
+    if creator_pct is not None and creator_pct > 5: _ded.append((f"creator {creator_pct}%", 30 if creator_pct > 20 else 20))
+    if not gp: _caps.append(("GoPlus security data", 69))
+    if top10 is None: _caps.append(("holder concentration", 69))
+    if any("partial" in m or "<10 holders" in m for m in missing): _caps.append(("holder concentration", 79))
+    if reasons: _caps.append(("verdict FAILS", 59))
+    ts = _checks.trust_score(_ded, _caps)
     import datetime as _dt
     age_line = "Token age: unknown"
     if pair.get("pairCreatedAt"):
@@ -397,10 +420,10 @@ def check(contract):
                 "launch, normal on older tokens with exchange/treasury wallets")
     if missing: why += " | not measured: " + ", ".join(missing)
     return (f"🛰️ <a href=\"https://agent76.agent76ai.workers.dev\">Agent 76 check</a> ({chain.upper()})\n"
-            f"<code>{html.escape(str(contract))}</code>\n{stamp}\n{html.escape(str(name))} (${html.escape(str(symbol))})\n{age_line}\n"
+            f"<code>{html.escape(str(contract))}</code>\n{stamp}\n{ts["line"]}\n{html.escape(str(name))} (${html.escape(str(symbol))})\n{age_line}\n"
             f"Market cap: {money(mcap)}\nLiquidity ({pair.get(chr(95)+"liq_label", "top pair, DexScreener")}): {money(liq)}\n"
             f"Price: {price_line}\n"
             f"Creator: {str(creator_pct) + '%' if creator_pct is not None else 'unknown'}\n"
             f"Top-10 wallets (excl. contracts/burn): {str(top10) + '%' if top10 is not None else 'unknown'}\n"
             f"Holders: {html.escape(str(gp.get('holder_count') or 'unknown'))}{tax}\n"
-            f"Why: {html.escape(why)}\nNot a guarantee. Not financial advice. DYOR.")
+            f"Score: {html.escape(ts["breakdown"])}\nWhy: {html.escape(why)}\nNot a guarantee. Not financial advice. DYOR.")
