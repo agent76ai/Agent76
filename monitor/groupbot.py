@@ -200,7 +200,7 @@ def _check_rate_limited(chat_id, uid, now=None):
 REPORT_BUTTON = {"inline_keyboard": [[
     {"text": "⚠️ Report a problem", "url": "https://t.me/Agent76AIBot?start=report"}]]}
 HELP = """🤖 Agent 76 group bot
-/check <contract> — launch check. PASSES=measured clean, FAILS=red flag, INCOMPLETE=a data source didn't answer (no data is not a pass)
+/check <contract> — launch check. PASSES=measured clean, FAILS=red flag, INCOMPLETE=a data source didn't answer (no data is not a pass). Trust Score 0-100 from measured checks; missing data caps it
 /report <problem> — report a bot/checker problem to the Agent 76 team
 /trial — founding groups: 14 days premium + free logo ad (first 20 groups, group admins)
 /rules /setrules <text> /welcome <text> /note <name> <text> /get <name>
@@ -477,6 +477,37 @@ def handle(update):
                 stamp = ("✅ PASSES CHECKS (established token — launch window not measured)"
                          if bundle_unmeasured else "✅ PASSES CHECKS")
             else: stamp = "⚠️ INCOMPLETE CHECK — no red flags in measured data"
+            # Trust Score: measured deductions, missing data caps.
+            _ded, _caps = [], []
+            for _t in ex.get("traps") or []: _caps.append((_t, 10))
+            if ch.get("rugged"): _caps.append(("flagged rugged", 10))
+            if sell and sell["impact_pct"] > 50: _caps.append(("sell exit trap", 10))
+            if flags.get("mint_authority_live"): _ded.append(("mint authority LIVE", 35))
+            if flags.get("freeze_authority_live"): _ded.append(("freeze authority LIVE", 35))
+            if creator_pct is not None and creator_pct > 5: _ded.append((f"creator/insider {creator_pct}%", 30 if creator_pct > 20 else 20))
+            if top10 is not None and top10 > 40: _ded.append((f"top-10 {top10}%", 25))
+            elif top10 is not None and top10 > 30: _ded.append((f"top-10 {top10}%", 10))
+            elif top10 is not None and top10 > 20: _ded.append((f"top-10 {top10}%", 5))
+            if bs.get("measured") and (bs.get("bundle_tx_count") or 0) >= 10: _ded.append(("launch bundle txs", 20))
+            if fv.get("wash_flags"): _ded.append(("wash flags", 20))
+            if (ex.get("fee_pct") or 0) > 10: _ded.append((f"transfer fee {ex['fee_pct']:g}%", 30))
+            elif (ex.get("fee_pct") or 0) > 0: _ded.append((f"transfer fee {ex['fee_pct']:g}%", 10))
+            if ex.get("lp_locked_pct") is not None and ex["lp_locked_pct"] < 50: _ded.append((f"LP locked/burned {ex['lp_locked_pct']:g}%", 15))
+            if ex.get("liq_ratio") is not None and ex["liq_ratio"] < 1: _ded.append(("paper cap liquidity", 15))
+            elif ex.get("liq_ratio") is not None and ex["liq_ratio"] < 5: _ded.append(("thin liquidity/mcap", 5))
+            if ex.get("mutable"): _ded.append(("mutable metadata", 5))
+            if ex.get("boosts"): _ded.append(("DEX boosts (paid visibility)", 2))
+            if sell and 10 < sell["impact_pct"] <= 50: _ded.append((f"sell impact {sell['impact_pct']:.1f}%", 15))
+            if creator_pct is None: _caps.append(("creator/insider %", 85 if holders_known else 69))
+            if top10 is None: _caps.append(("top-10 concentration", 69))
+            if flags.get("mint_authority_live") is None: _caps.append(("mint authority", 69))
+            if flags.get("freeze_authority_live") is None: _caps.append(("freeze authority", 69))
+            if not report or "token_extensions" not in report: _caps.append(("Token-2022 extensions", 79))
+            if not sell: _caps.append(("sell simulation", 85))
+            if bundle_unmeasured: _caps.append(("launch bundle/sniper window", 90 if (age_days is not None and age_days > 7) else 85))
+            if not pair and not (report or {}).get("price"): _caps.append(("market data", 59))
+            if reasons: _caps.append(("verdict FAILS", 59))
+            ts = checks.trust_score(_ded, _caps)
             # Token age from earliest exact-CA pair creation; RugCheck
             # first-detected as fallback. Labeled, never guessed.
             import datetime as _dt
@@ -534,7 +565,7 @@ def handle(update):
             extra_lines = list(ex["lines"])
             extra_lines.append(f"Sell sim (0.1 SOL): impact {sell['impact_pct']:.2f}%" if sell else "Sell sim: not measured")
             extra_line = "\n" + "\n".join(extra_lines)
-            send(chat_id, f"🛰️ <a href=\"https://agent76.agent76ai.workers.dev\">Agent 76 check</a>\n{html.escape(str(arg))}\n{stamp}\n{html.escape(str(name))} (${html.escape(str(symbol))})\n{html.escape(age_line)}\nMarket cap: {money(mcap)}\nLiquidity ({html.escape(pair_source)}): {money(liq)}\nPrice: {html.escape(price_line)}\nCreator/insider: {pct(creator_pct)}\nTop-10: {pct(top10)}\n{html.escape(bundle_line)}{html.escape(extra_line)}\nWhy: {html.escape(why)}{html.escape(risk_line)}\nNot a guarantee. Not financial advice. DYOR.", parse_mode="HTML", link_preview_options={"is_disabled": True}, reply_markup=REPORT_BUTTON)
+            send(chat_id, f"🛰️ <a href=\"https://agent76.agent76ai.workers.dev\">Agent 76 check</a>\n{html.escape(str(arg))}\n{stamp}\n{ts["line"]}\n{html.escape(str(name))} (${html.escape(str(symbol))})\n{html.escape(age_line)}\nMarket cap: {money(mcap)}\nLiquidity ({html.escape(pair_source)}): {money(liq)}\nPrice: {html.escape(price_line)}\nCreator/insider: {pct(creator_pct)}\nTop-10: {pct(top10)}\n{html.escape(bundle_line)}{html.escape(extra_line)}\nScore: {html.escape(ts["breakdown"])}\nWhy: {html.escape(why)}{html.escape(risk_line)}\nNot a guarantee. Not financial advice. DYOR.", parse_mode="HTML", link_preview_options={"is_disabled": True}, reply_markup=REPORT_BUTTON)
             try:
                 import ads as _ads; _ads.show(api, chat_id, grp, groups=state["groups"])
             except Exception: pass
