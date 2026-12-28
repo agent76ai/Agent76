@@ -199,11 +199,13 @@ def _check_rate_limited(chat_id, uid, now=None):
     if len(_check_last) > 5000:
         _check_last.clear(); _check_last[key] = now
     return False
+LANGS={"en":"English","zh":"中文","es":"Español","fr":"Français","ko":"한국어","ja":"日本語","ru":"Русский","pt":"Português"}
+LANG_FOOTER={"zh":"🌐 不保证。非投资建议。请自行研究 (DYOR)。","es":"🌐 Sin garantías. No es asesoramiento financiero. DYOR.","fr":"🌐 Aucune garantie. Pas un conseil financier. DYOR.","ko":"🌐 보장 없음. 금융 조언 아님. DYOR.","ja":"🌐 保証なし。金融アドバイスではありません。DYOR。","ru":"🌐 Без гарантий. Не финансовый совет. DYOR.","pt":"🌐 Sem garantias. Não é conselho financeiro. DYOR."}
 REPORT_BUTTON = {"inline_keyboard": [[
     {"text": "⚠️ Report a problem", "url": "https://t.me/Agent76AIBot?start=report"}]]}
 HELP = """🤖 Agent 76 group bot
 /check <contract> — launch check. PASSES=measured clean, FAILS=red flag, INCOMPLETE=a data source didn't answer (no data is not a pass). Trust Score 0-100 from measured checks; missing data caps it
-/scoring — how the Trust Score is built
+/scoring — how the Trust Score is built\n/lang en|zh|es|fr|ko|ja|ru|pt — group language
 /report <problem> — report a bot/checker problem to the Agent 76 team
 /trial — founding groups: 14 days premium + free logo ad (first 20 groups, group admins)
 /rules /setrules <text> /welcome <text> /note <name> <text> /get <name>
@@ -404,6 +406,12 @@ def handle(update):
                       "Never send your seed phrase or private key.")
     elif cmd == "/help" or cmd == "/start":
         send(chat_id, HELP, reply_markup=REPORT_BUTTON)
+    elif cmd == "/lang":
+        code=(arg or "").lower()
+        if code in LANGS:
+            grp["lang"]=code; send(chat_id, f"🌐 Language: {LANGS[code]}")
+        else:
+            send(chat_id, "🌐 /lang en|zh|es|fr|ko|ja|ru|pt — English 中文 Español Français 한국어 日本語 Русский Português")
     elif cmd == "/scoring":
         send(chat_id, SCORING, parse_mode="HTML", reply_markup=REPORT_BUTTON)
     elif cmd == "/verify":
@@ -602,7 +610,7 @@ def handle(update):
             extra_lines = list(ex["lines"])
             extra_lines.append(f"Sell sim (0.1 SOL): impact {sell['impact_pct']:.2f}%" if sell else "Sell sim: not measured")
             extra_line = "\n" + "\n".join(extra_lines)
-            send(chat_id, f"🛰️ <a href=\"https://agent76.agent76ai.workers.dev\">Agent 76 check</a>\n{html.escape(str(arg))}\n{stamp}\n<b>{ts["line"]}</b>\n\n{html.escape(str(name))} (${html.escape(str(symbol))})\n{html.escape(age_line)}\nMarket cap: {money(mcap)}\nLiquidity ({html.escape(pair_source)}): {money(liq)}\nPrice: {html.escape(price_line)}\nCreator/insider: {pct(creator_pct)}\nTop-10: {pct(top10)}\n{html.escape(bundle_line)}{html.escape(extra_line)}\nScore: {html.escape(ts["breakdown"])}\nWhy: {html.escape(why)}{html.escape(risk_line)}\nNot a guarantee. Not financial advice. DYOR.", parse_mode="HTML", link_preview_options={"is_disabled": True}, reply_markup=REPORT_BUTTON)
+            send(chat_id, f"🛰️ <a href=\"https://agent76.agent76ai.workers.dev\">Agent 76 check</a>\n{html.escape(str(arg))}\n{stamp}\n<b>{ts["line"]}</b>\n\n{html.escape(str(name))} (${html.escape(str(symbol))})\n{html.escape(age_line)}\nMarket cap: {money(mcap)}\nLiquidity ({html.escape(pair_source)}): {money(liq)}\nPrice: {html.escape(price_line)}\nCreator/insider: {pct(creator_pct)}\nTop-10: {pct(top10)}\n{html.escape(bundle_line)}{html.escape(extra_line)}\nScore: {html.escape(ts["breakdown"])}\nWhy: {html.escape(why)}{html.escape(risk_line)}\nNot a guarantee. Not financial advice. DYOR." + ("\n"+LANG_FOOTER[grp["lang"]] if grp.get("lang") in LANG_FOOTER else ""), parse_mode="HTML", link_preview_options={"is_disabled": True}, reply_markup=REPORT_BUTTON)
             try:
                 import ads as _ads; _ads.show(api, chat_id, grp, groups=state["groups"])
             except Exception: pass
