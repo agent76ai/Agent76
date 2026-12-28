@@ -178,7 +178,7 @@ def trust_score(deductions, caps):
             else "Risky" if score >= 40 else "Avoid")
     dot = {"Strong": "🟢", "Watch": "🟡", "Risky": "🟠", "Avoid": "🔴"}[band]
     sq = {"Strong": "🟩", "Watch": "🟨", "Risky": "🟧", "Avoid": "🟥"}[band]
-    bar = sq * round(score / 10) + "⬜" * (10 - round(score / 10))
+    bar = sq * round(score / 10)
     parts = [f"{label} -{p}" for label, p in deductions if p]
     parts += [(f"{label} (hard trap, capped at {c})" if c <= 10 else f"{label} (capped at {c})" if label.startswith("verdict") else f"{label} not measured (cap {c})") for label, c in caps if c < 100]
     return {"score": score, "band": band,
