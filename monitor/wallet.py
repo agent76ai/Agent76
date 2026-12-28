@@ -4,8 +4,11 @@ import base64, json, os, urllib.request
 VAULT = "GQ43FNMZkGmYSW9HmEu2aMHa9VRyMRPJuw3nWHfcUV7T"
 CAP_LAMPORTS = 500_000_000
 RPC = os.environ.get("SOLANA_RPC", "https://api.mainnet-beta.solana.com")
+def rpc_url():
+    key = os.environ.get("HELIUS_API_KEY")
+    return f"https://mainnet.helius-rpc.com/?api-key={key}" if key else RPC
 def rpc(method, params):
-    req = urllib.request.Request(RPC, data=json.dumps({"jsonrpc":"2.0","id":1,"method":method,"params":params}).encode(), headers={"Content-Type":"application/json"})
+    req = urllib.request.Request(rpc_url(), data=json.dumps({"jsonrpc":"2.0","id":1,"method":method,"params":params}).encode(), headers={"Content-Type":"application/json"})
     with urllib.request.urlopen(req, timeout=30) as r:
         d = json.load(r)
     if "error" in d: raise RuntimeError(str(d["error"]))
