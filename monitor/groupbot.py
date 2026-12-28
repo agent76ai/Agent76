@@ -465,8 +465,10 @@ def handle(update):
             creator_pct, top10 = mon.holder_concentration(report)
             flags = mon.authority_flags(report)
             verdict = mon.verdict(creator_pct, top10, flags)
+            _t0 = [x.get("pairCreatedAt") for x in (pairs or []) if ((x.get("baseToken") or {}).get("address") == arg) and x.get("pairCreatedAt")]
+            age_days = (time.time() - min(_t0) / 1000) / 86400 if _t0 else None
             _bc = state.setdefault("bundle_cache", {})
-            bs = _bc.get(arg) or checks.bundle_sniper(arg)
+            bs = _bc.get(arg) or ({"measured": False, "age_moot": True} if (age_days is not None and age_days > 2) else checks.bundle_sniper(arg))
             if bs.get("measured") and arg not in _bc:
                 _bc[arg] = {k: bs.get(k) for k in ("bundle_tx_count","sniper_tx_count","checked_txs","first_slot","measured")}
                 if len(_bc) > 500: _bc.pop(next(iter(_bc)))
@@ -502,7 +504,7 @@ def handle(update):
             if not report or "token_extensions" not in report: missing.append("Token-2022 extensions")
             if not sell: missing.append("sell simulation")
             bundle_unmeasured = not bs.get("measured")
-            if bundle_unmeasured and not (age_days is not None and age_days > 7):
+            if bundle_unmeasured and not (age_days is not None and age_days > 2):
                 missing.append("launch bundle/sniper window")
             if not pair and not (report or {}).get("price"): missing.append("market data for this mint")
             if reasons or verdict == "REJECTED": stamp = "⛔ FAILS CHECKS"
@@ -537,7 +539,7 @@ def handle(update):
             if flags.get("freeze_authority_live") is None: _caps.append(("freeze authority", 69))
             if not report or "token_extensions" not in report: _caps.append(("Token-2022 extensions", 79))
             if not sell: _caps.append(("sell simulation", 85))
-            if bundle_unmeasured: _caps.append(("launch bundle/sniper window", 90 if (age_days is not None and age_days > 7) else 85))
+            if bundle_unmeasured: _caps.append(("launch bundle/sniper window", 90 if (age_days is not None and age_days > 2) else 85))
             if not pair and not (report or {}).get("price"): _caps.append(("market data", 59))
             if reasons: _caps.append(("verdict FAILS", 59))
             ts = checks.trust_score(_ded, _caps)
@@ -586,9 +588,9 @@ def handle(update):
             bundle_line = (f"Bundle txs: {bs.get('bundle_tx_count')} | Sniper txs: {bs.get('sniper_tx_count')}"
                            if bs.get("measured") else
                            ("Bundle/sniper: launch window passed — token age makes it moot, holder distribution measured instead"
-                            if (age_days is not None and age_days > 7) else
+                            if (age_days is not None and age_days > 2) else
                             "Bundle/sniper: not measured")
-                           if age_days is not None and age_days > 7 else
+                           if age_days is not None and age_days > 2 else
                            "Bundle/sniper: not measured")
             warn = list(ex["warnings"])
             if sell and 10 < sell["impact_pct"] <= 50: warn.append(f"sell impact {sell['impact_pct']:.1f}% on 0.1 SOL")
