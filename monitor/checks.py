@@ -1,8 +1,9 @@
 """Bundle / sniper / fake-volume / creator-history checks.
 Defensive: missing data returns None fields, never invented numbers."""
+import os, time
 import wallet
 
-def early_buyers(mint, limit=50, max_pages=3, page_size=1000):
+def early_buyers(mint, limit=50, max_pages=None, page_size=1000):
     """Earliest signatures for a mint, paging backwards from newest.
 
     Returns (sigs, slots, reached_launch). reached_launch is False when
@@ -10,10 +11,15 @@ def early_buyers(mint, limit=50, max_pages=3, page_size=1000):
     which case launch-window bundle/sniper data was NOT measured and
     must not be guessed from recent transactions.
     """
+    if max_pages is None:
+        max_pages = 100 if os.environ.get("HELIUS_API_KEY") else 3
+    deadline = time.time() + 25
     sigs = []
     before = None
     try:
         for _ in range(max_pages):
+            if time.time() > deadline:
+                return [], [], False
             opts = {"limit": page_size}
             if before:
                 opts["before"] = before
