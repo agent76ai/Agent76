@@ -565,7 +565,7 @@ def handle(update):
             extra_lines = list(ex["lines"])
             extra_lines.append(f"Sell sim (0.1 SOL): impact {sell['impact_pct']:.2f}%" if sell else "Sell sim: not measured")
             extra_line = "\n" + "\n".join(extra_lines)
-            send(chat_id, f"🛰️ <a href=\"https://agent76.agent76ai.workers.dev\">Agent 76 check</a>\n{html.escape(str(arg))}\n{stamp}\n{ts["line"]}\n{html.escape(str(name))} (${html.escape(str(symbol))})\n{html.escape(age_line)}\nMarket cap: {money(mcap)}\nLiquidity ({html.escape(pair_source)}): {money(liq)}\nPrice: {html.escape(price_line)}\nCreator/insider: {pct(creator_pct)}\nTop-10: {pct(top10)}\n{html.escape(bundle_line)}{html.escape(extra_line)}\nScore: {html.escape(ts["breakdown"])}\nWhy: {html.escape(why)}{html.escape(risk_line)}\nNot a guarantee. Not financial advice. DYOR.", parse_mode="HTML", link_preview_options={"is_disabled": True}, reply_markup=REPORT_BUTTON)
+            send(chat_id, f"🛰️ <a href=\"https://agent76.agent76ai.workers.dev\">Agent 76 check</a>\n{html.escape(str(arg))}\n{stamp}\n<b>{ts["line"]}</b>\n{html.escape(str(name))} (${html.escape(str(symbol))})\n{html.escape(age_line)}\nMarket cap: {money(mcap)}\nLiquidity ({html.escape(pair_source)}): {money(liq)}\nPrice: {html.escape(price_line)}\nCreator/insider: {pct(creator_pct)}\nTop-10: {pct(top10)}\n{html.escape(bundle_line)}{html.escape(extra_line)}\nScore: {html.escape(ts["breakdown"])}\nWhy: {html.escape(why)}{html.escape(risk_line)}\nNot a guarantee. Not financial advice. DYOR.", parse_mode="HTML", link_preview_options={"is_disabled": True}, reply_markup=REPORT_BUTTON)
             try:
                 import ads as _ads; _ads.show(api, chat_id, grp, groups=state["groups"])
             except Exception: pass
