@@ -640,7 +640,7 @@ class ExtraChecksTests(unittest.TestCase):
     def test_missing_data_never_invents(self):
         import checks
         ex = checks.extra_checks({}, None)
-        self.assertEqual(ex, {"lines": [], "fails": [], "warnings": []})
+        self.assertEqual(ex["lines"], []); self.assertEqual(ex["fails"], []); self.assertEqual(ex["warnings"], []); self.assertIsNone(ex["lp_locked_pct"])
         self.assertIsNone(checks.sell_simulation("x", None, {}))
     def test_paper_cap_and_unlocked_lp_warn(self):
         import checks
@@ -891,3 +891,13 @@ class AuditFixTests(unittest.TestCase):
         self.assertIn("PASSES CHECKS (established token", txt)
         txt = run(now_ms - 30 * 86400 * 1000, rep2, None)  # sell sim missing
         self.assertIn("INCOMPLETE", txt)
+
+class TrustScoreTests(unittest.TestCase):
+    def test_bands_and_caps(self):
+        import checks
+        self.assertEqual(checks.trust_score([], [])["score"], 100)
+        self.assertEqual(checks.trust_score([("top-10", 25)], [("sell simulation", 85)])["score"], 75)
+        self.assertEqual(checks.trust_score([], [("sell simulation", 85)])["score"], 85)
+        hard = checks.trust_score([], [("HONEYPOT", 10)])
+        self.assertEqual(hard["score"], 10); self.assertEqual(hard["band"], "Avoid")
+        self.assertIn("hard trap", hard["breakdown"])
