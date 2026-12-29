@@ -83,7 +83,8 @@ def bot_users():
     saved_list = []
     for cid, g in state["groups"].items():
         n = int(cid) if str(cid).lstrip("-").isdigit() else 0
-        if n in TEST_CHAT_IDS:
+        title_l = (g.get("title") or "").strip().lower()
+        if n in TEST_CHAT_IDS or "agent 76 test" in title_l or title_l in ("test 2", "test two"):
             kind, ours = "test group", True
         elif n > 0 and str(cid) == owner_id:
             kind, ours = "owner DM", True
