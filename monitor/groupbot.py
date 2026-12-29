@@ -788,6 +788,15 @@ def handle(update):
                 _ba.DIAG["card_shown"] += 1
             else:
                 send(chat_id, f"Test failed: {r}")
+    elif cmd == "/chats":
+        if not _is_owner(uid):
+            send(chat_id, "Owner only.")
+        else:
+            lines = ["🛰️ Saved chats:"]
+            for cid, g2 in state["groups"].items():
+                names = ", ".join("@" + u for u in (g2.get("members") or {}).values())
+                lines.append(f"{cid} {g2.get('title') or ''} {names}".strip())
+            send(chat_id, "\n".join(lines))
     elif cmd == "/myid":
         send(chat_id, f"Your Telegram ID: {uid}")
     elif cmd == "/trial":
