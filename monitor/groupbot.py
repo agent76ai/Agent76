@@ -79,7 +79,25 @@ def bot_users():
                          if str(c).lstrip("-").isdigit() and int(c) in TEST_CHAT_IDS),
              "real_groups": len(groups)}
     saved["other"] = saved["total"] - saved["private"] - saved["test"] - saved["real_groups"]
-    return {"groups": len(groups), "saved_chats": saved, "premium_trial": premium,
+    owner_id = str(os.environ.get("AD_OWNER_ID") or "")
+    saved_list = []
+    for cid, g in state["groups"].items():
+        n = int(cid) if str(cid).lstrip("-").isdigit() else 0
+        if n in TEST_CHAT_IDS:
+            kind, ours = "test group", True
+        elif n > 0 and str(cid) == owner_id:
+            kind, ours = "owner DM", True
+        elif n > 0:
+            kind, ours = "private DM", False
+        elif cid in groups:
+            kind, ours = "real group", False
+        else:
+            kind, ours = "other group/channel", False
+        saved_list.append({"id": str(cid) if n < 0 else str(cid)[:3] + "…",
+                           "title": g.get("title"), "kind": kind, "ours": ours,
+                           "first_seen": g.get("first_seen")})
+    saved_list.sort(key=lambda r: (not r["ours"], r["kind"]))
+    return {"groups": len(groups), "saved_chats": saved, "saved_list": saved_list, "premium_trial": premium,
             "ads_live": ads_live, "open_reports": _reports.counts().get("open", 0),
             "payment_alerts": pay_alerts,
             "revenue_sol": round(sol, 9), "revenue_eth": round(eth, 9),
