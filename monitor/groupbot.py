@@ -797,6 +797,30 @@ def handle(update):
                 names = ", ".join("@" + u for u in (g2.get("members") or {}).values())
                 lines.append(f"{cid} {g2.get('title') or ''} {names}".strip())
             send(chat_id, "\n".join(lines))
+    elif cmd == "/askfeedback":
+        if not _is_owner(uid):
+            send(chat_id, "Owner only.")
+        else:
+            target = arg.strip().lstrip("@").lower()
+            dest = next((cid for cid, g2 in state["groups"].items()
+                         if str(cid).isdigit() and int(cid) > 0
+                         and target in [u.lower() for u in (g2.get("members") or {}).values()]), None)
+            if not dest:
+                send(chat_id, f"No private DM user @{target} in saved chats.")
+            else:
+                send(int(dest),
+                     "Hi, this is the Agent 76 team. Thanks for trying @Agent76AIBot — "
+                     "you're one of our first outside users, so your honest feedback would mean a lot before we launch.\n\n"
+                     "A few quick questions, answer any you're willing to:\n"
+                     "1. What did you try first — /check on a contract, or something else?\n"
+                     "2. How was the Trust Score (0-100)? Did the score and breakdown make sense, or was anything confusing?\n"
+                     "3. Were the numbers useful — holder concentration, liquidity, bundle/wash flags?\n"
+                     "4. Anything slow, broken, or unclear?\n"
+                     "5. What feature would make you actually add the bot to a group?\n"
+                     "6. Honest rating 1-10?\n\n"
+                     "No pressure and nothing to buy — we're pre-launch and just want it working right for real users. "
+                     "Thanks again for checking it out.\n\n— Agent 76. No hype. Just checks.")
+                send(chat_id, f"Feedback message sent to @{target} as Agent 76.")
     elif cmd == "/myid":
         send(chat_id, f"Your Telegram ID: {uid}")
     elif cmd == "/trial":
