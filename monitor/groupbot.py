@@ -72,7 +72,14 @@ def bot_users():
     eth = sum(i.get("wei", 0) for i in paid if i.get("chain") == "ethereum") / 1e18
     pay_alerts = sum(1 for a in state.get("payment_alerts", [])
                      if isinstance(a, dict) and not a.get("resolved"))
-    return {"groups": len(groups), "premium_trial": premium,
+    saved = {"total": len(state["groups"]),
+             "private": sum(1 for c in state["groups"]
+                            if str(c).lstrip("-").isdigit() and int(c) > 0),
+             "test": sum(1 for c in state["groups"]
+                         if str(c).lstrip("-").isdigit() and int(c) in TEST_CHAT_IDS),
+             "real_groups": len(groups)}
+    saved["other"] = saved["total"] - saved["private"] - saved["test"] - saved["real_groups"]
+    return {"groups": len(groups), "saved_chats": saved, "premium_trial": premium,
             "ads_live": ads_live, "open_reports": _reports.counts().get("open", 0),
             "payment_alerts": pay_alerts,
             "revenue_sol": round(sol, 9), "revenue_eth": round(eth, 9),
